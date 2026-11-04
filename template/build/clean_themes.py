@@ -4,8 +4,8 @@
 Themes: plain, echo, band, rail. Decks use echo (house rule). Content geometry comes from the theme, so figures are
 drawn at their final pixel size and text never scales below 30px.
 Decorative section numerals are ::before content, not text.
-The accent-outlined square top right is on by default. A deck that drops it everywhere uses
-dataclasses.replace(ECHO, square=False), opener(..., square=False) and title_card(..., square=False).
+The accent-outlined square top right follows frame.md's front matter line `square: true|false` (theme.SQUARE).
+One slide can still pass opener(..., square=False), title_card(..., square=False) or dataclasses.replace(ECHO, square=False).
 """
 import os
 import re
@@ -13,7 +13,7 @@ import struct
 from dataclasses import dataclass
 
 from engine import W, a, slide, tex
-from theme import PALETTE as P
+from theme import PALETTE as P, SQUARE
 
 # Slide chrome words per slide language (talk.json "lang"); deck.py calls set_lang() before building any slide.
 LABELS = {
@@ -26,11 +26,11 @@ LABEL = dict(LABELS["en"])
 
 # kind: (label, emoji, border, label ink, background), the colours from frame.md (theme.PALETTE)
 CALLOUTS = {
-    "note": ("Note", "📝", P["primary"], P["primary"], P["tint-blue"]),
+    "note": ("Note", "📝", P["primary"], P["primary"], P["tint-primary"]),
     "tip": ("Tip", "💡", P["teal"], P["teal-ink"], P["tint-teal"]),
     "insight": ("Insight", "💡", P["teal"], P["teal-ink"], P["tint-teal"]),
     "warning": ("Warning", "⚠️", P["yellow"], P["yellow-ink"], P["tint-yellow"]),
-    "important": ("Important", "❗", P["accent"], P["accent"], P["tint-red"]),
+    "important": ("Important", "❗", P["accent"], P["accent"], P["tint-accent"]),
     "caution": ("Caution", "🔥", P["gold"], P["gold-ink"], P["tint-gold"]),
     "question": ("Question", "❓", P["gold"], P["gold-ink"], P["tint-gold"]),
 }
@@ -61,7 +61,7 @@ class Theme:
     box_co: Box
     wide: bool = True
     compact: bool = False
-    square: bool = True
+    square: bool = SQUARE
 
     def content(self, callout):
         return self.box_co if callout else self.box
@@ -110,11 +110,13 @@ def _emit(sid, title, inner, holds, cite, callout, th, sec, pg):
     return slide(sid, title, body=body, holds=holds, cite=cite, cls=_cls(th, callout))
 
 
-def opener(sid, num, title, event="", who="", affil="", art="", square=True):
+def opener(sid, num, title, event="", who="", affil="", art="", square=None):
     """Section opener (num="01", title only) or title card (num="", with event, name, affiliation).
     title="" makes a title card without a talk title: the event line alone sits on the golden line (.no-title).
     art: optional decorative HTML placed on the card (title_card and closing_card put the mascot and the logo here).
-    square: the accent-outlined square top right. The closing card drops it, as its logo card has an accent border."""
+    square: the accent-outlined square top right, None for frame.md's setting. The closing card drops it, as its logo
+    card has an accent border."""
+    square = SQUARE if square is None else square
     num_html = f'<div class="op-num" {a("fade", 0.1, 0.9)}>{num}</div>' if num else ""
     title_html = f'<div class="op-title" {a("rise", 0.6, 0.8)}>{title}</div>' if title else ""
     event_html = f'<div class="op-event" {a("fade", 1.0, 0.6)}>{event}</div>' if event else ""
@@ -195,7 +197,7 @@ def _art(path):
     return f'<img class="op-art" src="{path}" alt=""{size} {a("pop", 1.3, 0.5)}/>'
 
 
-def title_card(sid, title, event, who, affil, square=True, mascot=True):
+def title_card(sid, title, event, who, affil, square=None, mascot=True):
     """Title card in the primary colour. The mascot (assets/mascot.*) sits large at the bottom right when the file
     exists and mascot is true (talk.json "mascot"). title may be "" (event line, names and affiliation only)."""
     art = _art(MASCOT_FILE) if mascot and MASCOT_FILE else ""
@@ -224,7 +226,7 @@ def add_logo(slides, skip=("thanks",)):
     for s in slides:
         if s.id in skip:
             continue
-        chip = " on-blue" if "opener" in s.cls else ""
+        chip = " on-primary" if "opener" in s.cls else ""
         s.body += f'<div class="deck-logo{chip}"><i></i></div>'
 
 
@@ -244,13 +246,13 @@ def _brand_css():
 /* logo: {LOGO_FILE}. The name and affiliation on the title card sit above the small logo. */
 .opener.no-num .op-who {{ bottom: 150px; }}
 #sc-thanks .op-logo {{ position: absolute; left: {(W - cw) / 2:g}px; top: {top}px; box-sizing: border-box; width: {cw}px; height: {ch}px;
-  padding: 44px 72px; background: var(--paper); border: 6px solid var(--red); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18); line-height: 0; }}
+  padding: 44px 72px; background: var(--paper); border: 6px solid var(--accent); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18); line-height: 0; }}
 #sc-thanks .op-logo i {{ display: block; width: {bw}px; height: {bh}px; background: url("{LOGO_FILE}") no-repeat center / contain; }}
 #sc-thanks .op-head {{ top: {top + ch + 56 - 18}px; }}
 /* small logo bottom left on every slide; on the openers it sits on a white chip (a logo assumes a light background) */
 .deck-logo {{ position: absolute; left: 120px; bottom: 38px; line-height: 0; }}
 .deck-logo i {{ display: block; width: {sw}px; height: {sh}px; background: url("{LOGO_FILE}") no-repeat left center / contain; }}
-.deck-logo.on-blue {{ left: 104px; bottom: 26px; padding: 12px 16px; border-radius: 10px; background: var(--paper); }}
+.deck-logo.on-primary {{ left: 104px; bottom: 26px; padding: 12px 16px; border-radius: 10px; background: var(--paper); }}
 """
 
 
@@ -352,12 +354,12 @@ CSS = r"""
 .clean .e { text-anchor: end; }
 .clean .vn { font-size: 52px; font-weight: 700; }
 .clean .dr { stroke-dasharray: 1; }
-.clean .st-n { font-weight: 700; letter-spacing: -0.03em; line-height: 1; color: var(--blue); white-space: nowrap; }
+.clean .st-n { font-weight: 700; letter-spacing: -0.03em; line-height: 1; color: var(--primary); white-space: nowrap; }
 .clean .st-l { font-size: 32px; color: var(--muted); margin-top: 28px; }
 .clean .cp-p svg { display: block; width: 100%; height: auto; }
 .clean .cp-name { font-weight: 600; margin-top: 26px; line-height: 1.2; }
 .clean .cp-say { margin-top: 10px; color: var(--ink); line-height: 1.3; }
-.clean .eq-h { font-size: 48px; font-weight: 600; color: var(--blue); }
+.clean .eq-h { font-size: 48px; font-weight: 600; color: var(--primary); }
 .clean .eq-g { font-size: 32px; color: var(--muted); margin-top: 10px; }
 .clean .eq-s { margin-top: 20px; }
 .clean .eq-s svg { display: block; }
@@ -376,7 +378,7 @@ CSS = r"""
 .clean .co-x { font-size: 38px; font-weight: 500; line-height: 1.3; color: var(--ink); margin-top: 6px; }
 
 /* shared chrome */
-.clean .sq { position: absolute; width: 44px; height: 44px; box-sizing: border-box; border: 5px solid var(--red); }
+.clean .sq { position: absolute; width: 44px; height: 44px; box-sizing: border-box; border: 5px solid var(--accent); }
 .clean .deco-num { position: absolute; font-family: "EB Garamond", serif; font-weight: 700; font-size: 300px; line-height: 1; pointer-events: none; }
 .clean .deco-num::before { content: attr(data-sec); }
 
@@ -386,12 +388,12 @@ CSS = r"""
 .th-echo .sq { left: 1756px; top: 106px; }
 
 /* band: header band in the primary colour, white title */
-.th-band .band { position: absolute; left: 0; top: 0; width: 1920px; height: 200px; background: var(--blue); }
+.th-band .band { position: absolute; left: 0; top: 0; width: 1920px; height: 200px; background: var(--primary); }
 .th-band .t { top: 66px; right: 240px; font-size: 54px; line-height: 1.12; color: var(--paper); }
 .th-band .sq { left: 1756px; top: 78px; }
 
 /* rail: left rail in the primary colour holding the numeral and the title */
-.th-rail .rail { position: absolute; left: 0; top: 0; width: 560px; height: 1080px; background: var(--blue); }
+.th-rail .rail { position: absolute; left: 0; top: 0; width: 560px; height: 1080px; background: var(--primary); }
 .th-rail .deco-num { left: 56px; top: 0; color: rgba(var(--paper-rgb), 0.13); }
 .th-rail .t { left: 70px; right: auto; width: 420px; top: 196px; font-size: 54px; line-height: 1.12; color: var(--paper); }
 .th-rail .sq { left: 456px; top: 60px; }
@@ -404,7 +406,7 @@ CSS = r"""
 .clean .refs.cite div { break-inside: avoid; margin-bottom: 7px; }
 
 /* opener */
-.opener .sc-in { background: var(--blue); color: var(--paper); }
+.opener .sc-in { background: var(--primary); color: var(--paper); }
 .opener .pgno { display: none; }
 .opener .op-num { position: absolute; left: 108px; top: 130px; font-family: "EB Garamond", serif; font-weight: 700; font-size: 470px; line-height: 1; color: rgba(var(--paper-rgb), 0.13); }
 .opener .op-head { position: absolute; left: 116px; top: 520px; width: 1560px; }
@@ -415,7 +417,7 @@ CSS = r"""
 .opener .op-who { position: absolute; left: 120px; bottom: 96px; line-height: 1.3; color: rgba(var(--paper-rgb), 0.9); }
 .opener .op-who b { display: block; font-size: 40px; font-weight: 600; color: var(--paper); }
 .opener .op-who span { display: block; font-size: 30px; font-weight: 400; margin-top: 8px; }
-.opener .op-sq { position: absolute; left: 1737px; top: 105px; width: 63px; height: 63px; box-sizing: border-box; border: 6px solid var(--red); background: transparent; }
+.opener .op-sq { position: absolute; left: 1737px; top: 105px; width: 63px; height: 63px; box-sizing: border-box; border: 6px solid var(--accent); background: transparent; }
 /* title card without a talk title: the event line alone, centred on the golden line (412.6 px) */
 .opener.no-title .op-head { top: 389px; }
 .opener.no-title .op-event { margin-top: 0; }
@@ -437,11 +439,11 @@ CSS = r"""
 .clean .fig .math.at { margin: 0; height: auto; display: flex; align-items: center; justify-content: center; }
 .clean .lb2 { font-size: 32px; font-weight: 500; line-height: 1.25; color: var(--ink); }
 .clean .lb2.mu { color: var(--muted); font-weight: 400; }
-.clean .lb2.bl { color: var(--blue); }
-.clean .lb2.rd { color: var(--red); }
+.clean .lb2.bl { color: var(--primary); }
+.clean .lb2.rd { color: var(--accent); }
 .clean .hd { font-size: 40px; font-weight: 600; line-height: 1.2; color: var(--ink); }
-.clean .hd.bl { color: var(--blue); }
-.clean .hd.rd { color: var(--red); }
+.clean .hd.bl { color: var(--primary); }
+.clean .hd.rd { color: var(--accent); }
 /* statement items sit centred in their columns so a short last column leaves no dead space on the right */
 .clean .st-c { text-align: center; }
 .clean .fig .st-n { font-weight: 700; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }

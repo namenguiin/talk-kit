@@ -1,0 +1,33 @@
+{
+  "slate": {
+    "name": "Slate",
+    "about": "회청색과 주홍. 어느 학교 색도 아닌 기본",
+    "colors": {
+      "primary": "#334155",
+      "accent": "#E4572E",
+      "ink": "#131516",
+      "muted": "#666666",
+      "line": "#E6E6E6",
+      "silver": "#94A3B8",
+      "gold": "#C8962E",
+      "teal": "#58DDB3",
+      "yellow": "#F5C946",
+      "paper": "#FFFFFF"
+    }
+  },
+  "navy": {
+    "name": "Navy",
+    "about": "짙은 남색과 주황",
+    "colors": {"primary": "#1F3A60", "accent": "#E8590C"}
+  },
+  "forest": {
+    "name": "Forest",
+    "about": "짙은 초록과 테라코타",
+    "colors": {"primary": "#1E5B3A", "accent": "#C8553D"}
+  },
+  "violet": {
+    "name": "Violet",
+    "about": "보라와 주홍",
+    "colors": {"primary": "#4B3B8F", "accent": "#E4572E"}
+  }
+}

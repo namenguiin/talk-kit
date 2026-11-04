@@ -33,7 +33,7 @@ argument-hint: "[발표 폴더] [지적 목록]"
 - 장을 빼면 그 `sceneId`와 그 장이 소개한 개념 이름을 `build/deck.py`, `notes.md`, `outline.md`에서 grep한다. 다른 장이 그 개념을 쓰면 발표자에게 알린다. `notes.md`의 그 절도 지운다.
 - 새 요소가 클릭에 나오면 다음 hold 전에 움직임이 끝나게 둔다(`t + d < hold`).
 - 표현 방식을 묻는 질문("다른 식으로 표현할 수 없을까?")이나 여러 장을 다시 짜는 요청에는 바로 고치지 않는다. `.claude/skills/talk-review/references/drafts.md`(키트 루트 기준)대로 시안 2–3개를 복사본에서 만들어 비교 그림으로 보인다. 원본은 발표자가 시안 하나를 고른 뒤에만 고친다.
-- 색을 바꾸라는 지적은 발표 폴더에서 `build/py build/theme.py set primary=#RRGGBB`처럼 고친다(키 목록은 `frame.md`). 로고와 마스코트는 `composition/assets/`의 `logo.*`, `mascot.*`, `mascot-closing.*` 파일이다. 앞으로 만들 모든 발표에 쓰려면 키트 루트 `brand/`에도 넣는다(`brand/README.md`).
+- 색을 바꾸라는 지적은 발표 폴더에서 `build/py build/theme.py set primary=#RRGGBB`나 `build/py build/theme.py preset <이름>`으로 고친다(키 목록은 `frame.md`). 우상단 사각형을 빼라면 `build/py build/theme.py set square=off`다. 로고와 마스코트는 `composition/assets/`의 `logo.*`, `mascot.*`, `mascot-closing.*` 파일이다. 앞으로 만들 모든 발표에 쓰려면 키트 루트에서 `./talk brand set ...`으로 정하고, 그 brand를 이 발표에 다시 입히려면 `./talk brand apply <발표>`를 돌린다(`brand/README.md`).
 
 ## 4. 확인한다
 

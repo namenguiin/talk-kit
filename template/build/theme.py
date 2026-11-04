@@ -1,37 +1,50 @@
 #!/usr/bin/env python3
-"""The talk's palette. The colors block in frame.md's front matter is the one source of every slide colour.
+"""The talk's palette and brand mark. The colors block in frame.md's front matter is the one source of every slide
+colour. The front matter line `square: true` (or false) turns the accent-outlined square on the openers and in the
+slide corners on or off.
 
-engine.py (the CSS custom properties), clean_themes.py (callouts) and figs.py (figure constants such as BLUE and RED)
-read PALETTE at build time, so a colour edited in frame.md shows on every slide at the next ./build.sh. audit.mjs
-reads the same block for its palette check.
+engine.py (the CSS custom properties), clean_themes.py (callouts, the square) and figs.py (figure constants such as
+PRIMARY and ACCENT) read PALETTE and SQUARE at build time, so a colour edited in frame.md shows on every slide at the
+next ./build.sh. audit.mjs reads the same block for its palette check. build/themes.json holds the colour presets.
 
 Run it in the talk folder with the deck's python:
   build/py build/theme.py show
       print every colour key, its value and the rule behind each derived key
-  build/py build/theme.py set primary=#0B6E4F accent=#C8553D
+  build/py build/theme.py presets
+      list the presets in build/themes.json
+  build/py build/theme.py preset ocean
+      take every base colour of that preset and recompute the derived keys
+  build/py build/theme.py set primary=#0B6E4F accent=#C8553D [square=off]
       rewrite those lines of frame.md and recompute the keys derived from a changed key (DERIVED), unless the same
-      call sets that derived key itself. It warns (exit 0) when white text on primary falls below 4.5:1 or primary or
-      accent on white below 3:1. An unknown key or a value that is not #RRGGBB stops it (exit 2) before any write.
+      call sets that derived key itself. square=on|off sets the square. It warns (exit 0) when white text on primary
+      falls below 4.5:1 or primary or accent on white below 3:1. An unknown key or a value that is not #RRGGBB stops
+      it (exit 2) before any write.
 """
 from __future__ import annotations
 
 import colorsys
+import json
 import os
 import re
 import sys
 from fractions import Fraction
 
-FRAME = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frame.md")
+HERE = os.path.dirname(os.path.abspath(__file__))
+FRAME = os.path.join(os.path.dirname(HERE), "frame.md")
+PRESETS = os.path.join(HERE, "themes.json")
+DEFAULT_PRESET = "slate"
 # one colour line of the block: two-space indent, key, optional double quotes (audit.mjs parses the same shape)
 ENTRY = re.compile(r'^(\s+)([\w-]+)(:\s*"?)(#[0-9A-Fa-f]{6})("?\s*)$')
+SQUARE_LINE = re.compile(r"^square:\s*(\S+)\s*$")
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+ON, OFF = ("on", "true", "yes", "1"), ("off", "false", "no", "0")
 
 BASE = ("primary", "accent", "ink", "muted", "line", "silver", "gold", "teal", "yellow", "paper")
 # derived key: (base key, rule). "tint": the base mixed 90 % toward white (callout backgrounds). "ink": the base
 # darkened, hue and saturation kept, until it reaches 4.5:1 on its tint (callout labels, dark curves).
 DERIVED = {
-    "tint-blue": ("primary", "tint"),
-    "tint-red": ("accent", "tint"),
+    "tint-primary": ("primary", "tint"),
+    "tint-accent": ("accent", "tint"),
     "tint-teal": ("teal", "tint"),
     "tint-yellow": ("yellow", "tint"),
     "tint-gold": ("gold", "tint"),
@@ -43,8 +56,8 @@ INK_ON = {"teal-ink": "tint-teal", "yellow-ink": "tint-yellow", "gold-ink": "tin
 REQUIRED = BASE + tuple(DERIVED)
 
 
-def _lines(path: str = FRAME):
-    """(lines of frame.md, first and one-past-last line index of the colors block)."""
+def _front(path: str = FRAME):
+    """(lines of frame.md, index of the closing --- line of the front matter)."""
     with open(path, encoding="utf-8") as f:
         lines = f.read().split("\n")
     if not lines or lines[0].strip() != "---":
@@ -52,6 +65,12 @@ def _lines(path: str = FRAME):
     close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
     if close is None:
         raise SystemExit("frame.md: the front matter has no closing --- line")
+    return lines, close
+
+
+def _lines(path: str = FRAME):
+    """(lines of frame.md, first and one-past-last line index of the colors block)."""
+    lines, close = _front(path)
     start = next((i for i in range(1, close) if lines[i].rstrip() == "colors:"), None)
     if start is None:
         raise SystemExit("frame.md: the front matter has no colors: block")
@@ -78,7 +97,21 @@ def load(path: str = FRAME) -> dict[str, str]:
     return out
 
 
+def load_square(path: str = FRAME) -> bool:
+    """The front matter line `square: true|false`. Without the line the square is on."""
+    lines, close = _front(path)
+    for i in range(1, close):
+        m = SQUARE_LINE.match(lines[i])
+        if m:
+            v = m.group(1).strip('"').lower()
+            if v not in ON + OFF:
+                raise SystemExit(f"frame.md line {i + 1}: write  square: true  or  square: false")
+            return v in ON
+    return True
+
+
 PALETTE = load()
+SQUARE = load_square()
 
 
 def rgb(h: str) -> tuple[int, int, int]:
@@ -106,7 +139,7 @@ def contrast(a: str, b: str) -> float:
 
 
 def tint(h: str) -> str:
-    """h mixed 90 % toward white, c + 0.9 (255 - c) per channel, ties to even: #2155A4 -> #E9EEF6."""
+    """h mixed 90 % toward white, c + 0.9 (255 - c) per channel, ties to even: #334155 -> #EBECEE."""
     return "#" + "".join(f"{round(Fraction(c) + Fraction(9, 10) * (255 - c)):02X}" for c in rgb(h))
 
 
@@ -120,6 +153,34 @@ def ink(h: str, on: str, target: float = 4.5) -> str:
             return c
         k += 1
     return "#000000"
+
+
+def derive(base: dict[str, str]) -> dict[str, str]:
+    """The full palette (BASE then DERIVED keys) from the base colours. Keys of DERIVED already in `base` are kept."""
+    out = {k: base[k].upper() for k in BASE}
+    for key in sorted(DERIVED, key=lambda k: DERIVED[k][1] != "tint"):  # tints first: an ink is measured on its tint
+        b, rule = DERIVED[key]
+        out[key] = base[key].upper() if key in base else (tint(out[b]) if rule == "tint" else ink(out[b], out[INK_ON[key]]))
+    return {k: out[k] for k in REQUIRED}
+
+
+def presets(path: str = PRESETS) -> dict[str, dict]:
+    """{name: {"name", "about", "colors"}} from themes.json. A preset lists only the keys it changes; the others come
+    from the default preset, which lists every base key."""
+    with open(path, encoding="utf-8") as f:
+        raw = json.load(f)
+    base = raw[DEFAULT_PRESET]["colors"]
+    missing = [k for k in BASE if k not in base]
+    if missing:
+        raise SystemExit(f"themes.json: the {DEFAULT_PRESET} preset must list every base key (missing {', '.join(missing)})")
+    out = {}
+    for name, spec in raw.items():
+        bad = [k for k in spec.get("colors", {}) if k not in REQUIRED or not HEX.fullmatch(spec["colors"][k])]
+        if bad:
+            raise SystemExit(f"themes.json {name}: unknown key or bad #RRGGBB value: {', '.join(bad)}")
+        out[name] = {"name": spec.get("name", name), "about": spec.get("about", ""),
+                     "colors": {**base, **{k: v.upper() for k, v in spec.get("colors", {}).items()}}}
+    return out
 
 
 def warnings(p: dict[str, str]) -> list[str]:
@@ -145,16 +206,48 @@ def cmd_show(args: list[str]) -> int:
     if args:
         return _usage()
     p = load()
-    alias = {"primary": "figs BLUE, PRIMARY · CSS --primary, --blue", "accent": "figs RED, ACCENT · CSS --accent, --red"}
+    alias = {"primary": "figs PRIMARY (also BLUE) · CSS --primary (also --blue)",
+             "accent": "figs ACCENT (also RED) · CSS --accent (also --red)"}
     for k, v in p.items():
         if k not in DERIVED:
             print(f"{k:12s} {v}  {alias.get(k, '')}".rstrip())
     print("derived (theme.py set recomputes one when its base changes):")
     for k in DERIVED:
         print(f"{k:12s} {p[k]}  {_rule(k)}")
+    print(f"square       {'on' if load_square() else 'off'}")
     for w in warnings(p):
         print(w, file=sys.stderr)
     return 0
+
+
+def cmd_presets(args: list[str]) -> int:
+    if args:
+        return _usage()
+    for name, spec in presets().items():
+        c = spec["colors"]
+        tag = " (default)" if name == DEFAULT_PRESET else ""
+        print(f"{name:8s} primary {c['primary']}  accent {c['accent']}  {spec['about']}{tag}")
+    return 0
+
+
+def cmd_preset(args: list[str]) -> int:
+    if len(args) != 1:
+        return _usage()
+    table = presets()
+    if args[0] not in table:
+        return _stop(f"no preset {args[0]!r}. build/themes.json has: {', '.join(table)}")
+    return cmd_set([f"{k}={v}" for k, v in table[args[0]]["colors"].items()])
+
+
+def _write_square(lines: list[str], on: bool) -> list[str]:
+    close = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    line = f"square: {'true' if on else 'false'}"
+    for i in range(1, close):
+        if SQUARE_LINE.match(lines[i]):
+            lines[i] = line
+            return lines
+    at = next((i for i in range(1, close) if lines[i].rstrip() == "colors:"), close)
+    return lines[:at] + [line] + lines[at:]
 
 
 def cmd_set(args: list[str]) -> int:
@@ -162,11 +255,17 @@ def cmd_set(args: list[str]) -> int:
         return _usage()
     old = load()
     want: dict[str, str] = {}
+    square = None
     for arg in args:
         k, sep, v = arg.partition("=")
         k, v = k.strip(), v.strip()
         if not sep or not k:
             return _stop(f"{arg!r}: write key=#RRGGBB, for example primary=#0B6E4F")
+        if k == "square":
+            if v.lower() not in ON + OFF:
+                return _stop(f"square={v}: write square=on or square=off")
+            square = v.lower() in ON
+            continue
         if k not in old:
             return _stop(f"unknown colour key {k!r}. frame.md has: {', '.join(old)}")
         if not HEX.fullmatch(v):
@@ -182,14 +281,17 @@ def cmd_set(args: list[str]) -> int:
         new[key] = tint(new[base]) if rule == "tint" else ink(new[base], new[INK_ON[key]])
         if new[key] != old[key]:
             why[key] = f"from {base}"
-    if not why:
-        print("frame.md already has these colours.")
+    square_changed = square is not None and square != load_square()
+    if not why and not square_changed:
+        print("frame.md already has these settings.")
     else:
         lines, a, b = _lines()
         for i in range(a, b):
             m = ENTRY.match(lines[i])
             if m and m.group(2) in why:
                 lines[i] = f"{m.group(1)}{m.group(2)}{m.group(3)}{new[m.group(2)]}{m.group(5)}"
+        if square_changed:
+            lines = _write_square(lines, bool(square))
         tmp = FRAME + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
@@ -197,7 +299,9 @@ def cmd_set(args: list[str]) -> int:
         for k in new:
             if k in why:
                 print(f"{k:12s} {old[k]} -> {new[k]}  ({why[k]})")
-        print("frame.md updated. ./build.sh shows the new colours.")
+        if square_changed:
+            print(f"square       {'off -> on' if square else 'on -> off'}")
+        print("frame.md updated. ./build.sh shows the change.")
     sys.stdout.flush()
     for w in warnings(new):
         print(w, file=sys.stderr)
@@ -211,11 +315,13 @@ def _stop(msg: str) -> int:
 
 def _usage() -> int:
     print("usage: build/py build/theme.py show\n"
-          "       build/py build/theme.py set key=#RRGGBB [key=#RRGGBB ...]", file=sys.stderr)
+          "       build/py build/theme.py presets\n"
+          "       build/py build/theme.py preset <name>\n"
+          "       build/py build/theme.py set key=#RRGGBB [key=#RRGGBB ...] [square=on|off]", file=sys.stderr)
     return 2
 
 
 if __name__ == "__main__":
-    cmds = {"show": cmd_show, "set": cmd_set}
+    cmds = {"show": cmd_show, "set": cmd_set, "presets": cmd_presets, "preset": cmd_preset}
     argv = sys.argv[1:]
     sys.exit(cmds[argv[0]](argv[1:]) if argv and argv[0] in cmds else _usage())

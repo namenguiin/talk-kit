@@ -4,7 +4,7 @@
 
 > 다음 주 월요일(2026-11-09) 랩미팅 발표를 만들어줘. 나는 Alex Kim이고 소속은 Department of Physics, Example University야. 주제는 종이 날개를 단 진자의 감쇠 측정이야. 자료는 (폴더 경로)에 있어(log.md, decay.csv). 발표는 8분이고 청중은 우리 랩 사람들이야. 지금은 내가 질문에 답할 수 없으니 그릴링 질문은 하지 말고, 네가 추천안으로 정해서 brief.md와 outline.md를 쓰고, outline은 내가 승인한 것으로 보고 승인 줄에 오늘 날짜를 쓴 다음 덱 빌드와 검사(HARNESS: PASS)까지 끝내줘.
 
-에이전트는 `talk-grill`로 brief와 outline을 쓰고 `talk-build`로 덱을 만들었다. 보통은 그릴링에서 질문 6–10개를 받는다.
+에이전트는 `talk-grill`로 brief와 outline을 쓰고 `talk-build`로 덱을 만들었다. 보통은 그릴링에서 질문 6–10개를 받는다. 덱을 만든 뒤 키트의 기본 색이 지금의 slate 프리셋으로 바뀌어서, 같은 원본을 지금 엔진으로 다시 빌드해 실었다. 내용은 에이전트가 만든 그대로다.
 
 ![컨택트 시트](contact-sheet.png)
 

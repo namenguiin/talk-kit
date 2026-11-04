@@ -17,14 +17,14 @@ import subprocess
 from engine import SLOTS, a, a2, tex
 from theme import PALETTE as _P
 
-# Palette constants, read from frame.md colors at build time (theme.py). BLUE and RED are the names of the primary
-# and accent roles: after `theme.py set primary=#0B6E4F` BLUE is that green. PRIMARY and ACCENT are the role names.
-BLUE, RED, INK, MUTED, LINE, SILVER = _P["primary"], _P["accent"], _P["ink"], _P["muted"], _P["line"], _P["silver"]
+# Palette constants, read from frame.md colors at build time (theme.py). PRIMARY and ACCENT are the two brand roles.
+# BLUE and RED are their older names (after `theme.py set primary=#0B6E4F` BLUE is that green), kept so older decks run.
+PRIMARY, ACCENT, INK, MUTED, LINE, SILVER = _P["primary"], _P["accent"], _P["ink"], _P["muted"], _P["line"], _P["silver"]
 GOLD, TEAL, YELLOW, PAPER = _P["gold"], _P["teal"], _P["yellow"], _P["paper"]
 TEAL_INK, GOLD_INK, YELLOW_INK = _P["teal-ink"], _P["gold-ink"], _P["yellow-ink"]
-TINT_BLUE, TINT_TEAL, TINT_YELLOW, TINT_RED, TINT_GOLD = (_P["tint-blue"], _P["tint-teal"], _P["tint-yellow"],
-                                                           _P["tint-red"], _P["tint-gold"])
-PRIMARY, ACCENT = BLUE, RED
+TINT_PRIMARY, TINT_TEAL, TINT_YELLOW, TINT_ACCENT, TINT_GOLD = (_P["tint-primary"], _P["tint-teal"], _P["tint-yellow"],
+                                                               _P["tint-accent"], _P["tint-gold"])
+BLUE, RED, TINT_BLUE, TINT_RED = PRIMARY, ACCENT, TINT_PRIMARY, TINT_ACCENT
 
 
 _FONTS = {}

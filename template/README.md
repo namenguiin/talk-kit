@@ -39,9 +39,9 @@
 
 ## 색과 로고
 
-- 색의 원본은 `frame.md` 머리말의 `colors`다. `build/py build/theme.py show`로 보고 `build/py build/theme.py set primary=#RRGGBB accent=#RRGGBB`로 바꾼 뒤 다시 빌드한다.
+- 색의 원본은 `frame.md` 머리말의 `colors`다. `build/py build/theme.py show`로 보고 `build/py build/theme.py set primary=#RRGGBB accent=#RRGGBB`로 바꾼 뒤 다시 빌드한다. 프리셋은 `build/py build/theme.py preset <이름>`, 우상단 사각형은 `build/py build/theme.py set square=off`로 끈다.
 - 로고는 `composition/assets/logo.svg`(또는 `.png`, `.webp`)다. 표지 마스코트는 `mascot.png`, 끝 장 마스코트는 `mascot-closing.png`(`.webp`도 된다)다. 파일이 없으면 그 자리가 빠진다.
-- 앞으로 만들 모든 발표에 같은 색과 로고를 쓰려면 키트 루트 `brand/`에 둔다. `./talk new`가 새 폴더로 옮긴다.
+- 앞으로 만들 모든 발표에 같은 색과 로고를 쓰려면 키트 루트에서 `./talk brand set ...`으로 정한다. `./talk new`가 새 폴더에 입힌다. 이 발표에도 입히려면 키트 루트에서 `./talk brand apply {{FOLDER}}`를 돌린다.
 
 ## 현재 상태
 

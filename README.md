@@ -47,9 +47,25 @@ claude
 - 키: → 또는 Space 다음, ← 이전, P 발표자 창(노트, 시계, 다음 장), O 전체 보기, F 전체 화면, B 화면 가리기, 장 번호 + Enter 그 장으로.
 - 리허설하며 노트를 고칠 때는 `./talk edit`. 덱이 열리면 P로 발표자 창을 띄우고 E로 지금 장의 노트를 고친다.
 
-## 내 학교 색과 로고
+## 내 학교·랩 색과 로고
 
-`brand/` 폴더에 `colors.json`, `logo.svg`(또는 png), `mascot.png`를 두면 새 발표에 입혀진다. 자세한 것은 [`brand/README.md`](brand/README.md)에 있다. 기본은 파랑과 빨강 덱이고 로고는 없다. 에이전트에게 "우리 학교 색으로 바꿔줘"라고 해도 된다.
+기본 색은 어느 학교 색도 아닌 회청색과 주홍(slate)이고 로고는 없다. 처음 한 번 에이전트에게 "우리 학교 색이랑 로고로 해줘"라고 말한다. 에이전트가 학교 공식 UI 가이드에서 색 코드를 찾아 출처와 함께 보여 주고, 로고 파일은 발표자에게 받는다. 정한 것은 `brand/`에 저장되고 그 뒤 만드는 발표마다 입혀진다. `brand/`는 git에 들어가지 않는다.
+
+![색 프리셋: slate, navy, forest, violet](examples/themes.png)
+
+직접 정할 때는 `./talk brand`를 쓴다.
+
+```bash
+./talk brand presets                                # 프리셋 목록(위 그림)
+./talk brand set --preset navy                      # 프리셋 고르기
+./talk brand set primary=#0B6E4F accent=#C8553D     # 학교·랩 색
+./talk brand set --logo ~/Downloads/logo.svg --mascot ~/Downloads/mascot.png
+./talk brand set --square off                       # 우상단 테두리 사각형 끄기
+./talk brand preview                                # 예시 덱으로 미리 보기
+./talk brand apply <발표>                           # 이미 만든 발표에 입히기
+```
+
+primary는 표지와 절 오프너의 배경이고, 장마다 강조할 숫자 하나의 색이다. 그 위에 흰 글씨가 얹히니 진한 색을 고른다. accent는 장마다 하나뿐인 경고나 강조와 테두리 사각형의 색이다. 대비가 모자라면 `./talk brand`가 경고한다. 자세한 것은 [`brand/README.md`](brand/README.md)에 있다.
 
 ## 디자인 규칙
 

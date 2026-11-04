@@ -2,25 +2,26 @@
 version: alpha
 name: Clean
 description: One idea per slide, big type, almost no small text, one callout for the takeaway. The colors block is the deck's only palette.
+square: true
 colors:
-  primary: "#2155A4"
-  accent: "#ED1C24"
+  primary: "#334155"
+  accent: "#E4572E"
   ink: "#131516"
   muted: "#666666"
   line: "#E6E6E6"
-  silver: "#8A8D8F"
-  gold: "#C5A05C"
+  silver: "#94A3B8"
+  gold: "#C8962E"
   teal: "#58DDB3"
   yellow: "#F5C946"
   paper: "#FFFFFF"
-  teal-ink: "#19795B"
-  yellow-ink: "#9A7508"
-  gold-ink: "#917034"
-  tint-blue: "#E9EEF6"
+  tint-primary: "#EBECEE"
+  tint-accent: "#FCEEEA"
   tint-teal: "#EEFCF7"
   tint-yellow: "#FEFAEC"
-  tint-red: "#FDE8E9"
-  tint-gold: "#F9F6EF"
+  tint-gold: "#FAF4EA"
+  teal-ink: "#1A8261"
+  yellow-ink: "#906E08"
+  gold-ink: "#8E6A21"
 typography:
   title:
     fontFamily: Lexend
@@ -97,7 +98,7 @@ components:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.muted}"
   callout-note:
-    backgroundColor: "{colors.tint-blue}"
+    backgroundColor: "{colors.tint-primary}"
     textColor: "{colors.primary}"
   callout-tip:
     backgroundColor: "{colors.tint-teal}"
@@ -109,7 +110,7 @@ components:
     backgroundColor: "{colors.tint-yellow}"
     textColor: "{colors.yellow-ink}"
   callout-important:
-    backgroundColor: "{colors.tint-red}"
+    backgroundColor: "{colors.tint-accent}"
     textColor: "{colors.accent}"
   callout-caution:
     backgroundColor: "{colors.tint-gold}"
@@ -138,20 +139,21 @@ Clean, intuitive talk slides. Each slide makes one point. The picture carries th
 
 ## Colors
 
-The `colors` block above is the deck's only palette. `build/theme.py` reads it at every build. engine.py turns each key into a CSS custom property (`--primary`, `--tint-blue` and so on). clean_themes.py takes the callout colours from it, and figs.py the figure constants. audit.mjs fails any paint outside the block. Change colours with `build/py build/theme.py set primary=#0B6E4F accent=#C8553D`, which rewrites those lines and the keys derived from them. `build/py build/theme.py show` lists every key.
+The `colors` block above is the deck's only palette. `build/theme.py` reads it at every build. engine.py turns each key into a CSS custom property (`--primary`, `--tint-primary` and so on). clean_themes.py takes the callout colours from it, and figs.py the figure constants. audit.mjs fails any paint outside the block. The default is the `slate` preset of `build/themes.json`, a slate blue-gray and a vermilion that belong to no school. `./talk new` replaces it with the presenter's brand (the kit's `brand/` folder). In a talk folder, `build/py build/theme.py preset navy` takes another preset, `build/py build/theme.py set primary=#0B6E4F accent=#C8553D` sets single colours and recomputes the keys derived from them, and `build/py build/theme.py show` lists every key.
 
-- **Primary (#2155A4):** opener background, the one emphasized number or element on a slide, note callouts. In figs.py it is `BLUE` (also `PRIMARY`), in CSS `--primary` (also `--blue`). The older names come from the default primary, which is blue.
-- **Accent (#ED1C24):** the single thing to notice (an alert, a ratio), the opener square outline, the border of the closing logo card, important callouts. Large text only. In figs.py it is `RED` (also `ACCENT`), in CSS `--accent` (also `--red`).
-- **Ink (#131516):** titles, main text, callout body text, chart axes with their arrowheads, tick labels and axis names.
-- **Muted (#666666):** secondary diagram labels, the author and year after a work's title, the page number. CSS `--muted` (also `--gray`).
-- **Line (#E6E6E6), Silver (#8A8D8F):** inactive bars, backgrounds of diagrams. Never text.
-- **Gold, Teal, Yellow:** material colours inside diagrams and callout borders. Never text, with one exception. The italic event line on the title card is teal (front matter `text-exceptions`, read by audit.mjs).
-- **Paper (#FFFFFF):** the slide background, text on primary, the white chip and card under the logo.
+- **Primary:** opener background, the one emphasized number or element on a slide, note callouts, figure curves of the main quantity. In figs.py it is `PRIMARY` (older name `BLUE`), in CSS `--primary` (older name `--blue`). Pick a dark colour: the openers put white text on it.
+- **Accent:** the single thing to notice (an alert, a ratio), the square outline, the border of the closing logo card, important callouts. Large text only. In figs.py it is `ACCENT` (older name `RED`), in CSS `--accent` (older name `--red`).
+- **Ink:** titles, main text, callout body text, chart axes with their arrowheads, tick labels and axis names.
+- **Muted:** secondary diagram labels, the author and year after a work's title, the page number. CSS `--muted` (also `--gray`).
+- **Line, Silver:** inactive bars, context items, backgrounds of diagrams. Never text.
+- **Gold, Teal, Yellow:** material colours inside diagrams and callout borders (question and caution, tip and insight, warning). Never text, with one exception. The italic event line on the title card is teal (front matter `text-exceptions`, read by audit.mjs). The names say the default hue of each role; a brand may set another colour for the role.
+- **Paper:** the slide background, text on primary, the white chip and card under the logo.
 - **Derived keys.** `theme.py set` recomputes a derived key when its base key changes, unless the same call sets the derived key too.
-  - `tint-blue` (from primary), `tint-red` (from accent), `tint-teal`, `tint-yellow`, `tint-gold`: the base mixed 90% toward white, c + 0.9 (255 − c) per channel, rounded to the nearest integer with ties to even. Callout backgrounds only.
-  - `teal-ink`, `yellow-ink`, `gold-ink`: the base with its HSL lightness lowered in steps of 0.005 until it reaches 4.5:1 contrast on its tint. Callout labels and dark curve variants only. The default values were picked by hand.
+  - `tint-primary`, `tint-accent`, `tint-teal`, `tint-yellow`, `tint-gold`: the base mixed 90% toward white, c + 0.9 (255 − c) per channel, rounded to the nearest integer with ties to even. Callout backgrounds only.
+  - `teal-ink`, `yellow-ink`, `gold-ink`: the base with its HSL lightness lowered in steps of 0.005 until it reaches 4.5:1 contrast on its tint. Callout labels and dark curve variants only.
 - `theme.py set` warns when white text on primary falls below 4.5:1, or when primary or accent on white falls below 3:1.
-- The engine keeps two older CSS names as aliases: `--soft` is `--tint-blue` and `--blue2` is `--primary`. The one paint outside the palette is the soft black shadow under the closing card's logo card.
+- The engine keeps older CSS names as aliases: `--blue`, `--red`, `--tint-blue` and `--tint-red` are the primary and accent roles, `--soft` is `--tint-primary` and `--blue2` is `--primary`. The one paint outside the palette is the soft black shadow under the closing card's logo card.
+- **Square.** The front matter line `square: true` puts an accent-outlined square on the openers and in the top right corner of every echo slide. `square: false` (or `build/py build/theme.py set square=off`) leaves it out everywhere.
 - A deck fixes colour roles for its diagrams (one role keeps one colour on every slide) and lists them under "이 덱의 결정".
 
 ## Typography
@@ -162,7 +164,7 @@ Lexend for everything. Slide text is English unless talk.json sets "lang": "ko".
 
 Five layouts only.
 
-1. **opener**: primary full bleed, ghost numeral top left, big white title overlapping the numeral's lower part, accent-outlined square top right. Section openers have no subtitle. The title card (`title_card`) has no numeral. Its title group (the title lines and the teal italic line under them) is centred on the upper golden line, 38.2% of the height. Lab meetings take the meeting and date as the title, "Lab meeting, 9 Nov 2026" (a comma, not a middle dot), and the talk topic as the teal line. Other talks take the talk title, then the event line. Without a title the teal line alone sits on the golden line (`.no-title`). Name and affiliation sit at the bottom left, above the logo when there is one. A mascot file (`composition/assets/mascot.png` or `.webp`) stands large at the bottom right of the title card, 470px tall with a white sticker outline. The closing card (`closing_card`) shows the closing line, "Thank you" by default. With a logo file the logo sits large on a white card with a 6px accent border, and the line sits 56px below it. Card and line form one block centred on the slide. Without a logo the line stands alone at the centre. A closing mascot file (`mascot-closing.png` or `.webp`) stands at the bottom right. The closing card shows no names, no small logo and no square. The outline slide is a statement slide of the section numbers 01–04 and their names (`SECTIONS` in deck.py, shared with the openers).
+1. **opener**: primary full bleed, ghost numeral top left, big white title overlapping the numeral's lower part, accent-outlined square top right (front matter `square`). Section openers have no subtitle. The title card (`title_card`) has no numeral. Its title group (the title lines and the teal italic line under them) is centred on the upper golden line, 38.2% of the height. Lab meetings take the meeting and date as the title, "Lab meeting, 9 Nov 2026" (a comma, not a middle dot), and the talk topic as the teal line. Other talks take the talk title, then the event line. Without a title the teal line alone sits on the golden line (`.no-title`). Name and affiliation sit at the bottom left, above the logo when there is one. A mascot file (`composition/assets/mascot.png` or `.webp`) stands large at the bottom right of the title card, 470px tall with a white sticker outline. The closing card (`closing_card`) shows the closing line, "Thank you" by default. With a logo file the logo sits large on a white card with a 6px accent border, and the line sits 56px below it. Card and line form one block centred on the slide. Without a logo the line stands alone at the centre. A closing mascot file (`mascot-closing.png` or `.webp`) stands at the bottom right. The closing card shows no names, no small logo and no square. The outline slide is a statement slide of the section numbers 01–04 and their names (`SECTIONS` in deck.py, shared with the openers).
 2. **figure**: title + one animated diagram, chart, video or live viewer filling the body + optional callout.
 3. **statement**: title + one to three big numbers, each with a label of at most four words + optional callout.
 4. **compare**: title + two or three columns, each a picture plus a name and one short line + optional callout.

@@ -38,8 +38,8 @@ def build(extra_css: str = "", title: str = "Talk", standalone: str = "", lang: 
 
 ```python
 # clean_themes.py
-def title_card(sid, title, event, who, affil, square=True, mascot=True):
-def opener(sid, num, title, event="", who="", affil="", art="", square=True):
+def title_card(sid, title, event, who, affil, square=None, mascot=True):   # square=None: frame.md의 square 설정
+def opener(sid, num, title, event="", who="", affil="", art="", square=None):
 def closing_card(sid="thanks", mascot=True, text=None):
 def add_logo(slides, skip=("thanks",)):   # 옛 이름 add_lab_logo도 된다
 def figure(sid, title, svg, holds, cite, callout=None, th=PLAIN, sec="01", pg=""):
@@ -76,7 +76,7 @@ def section(k):                                    # 절 k의 오프너를 만�
 - compare의 그림은 열 폭에 맞춰 크기가 바뀐다. 그 안에 글자를 넣지 않는다.
 - 그림 크기는 틀 상자(`th.content(callout)`)가 정한다. 그림 함수는 받은 `w, h`로 직접 그린다. SVG를 줄여 맞추면 글자가 30px 밑으로 내려간다.
 - `ECHO`(덱 기본)와 `PLAIN`의 그림 상자는 `Box(120, 270, 1680, 690)`이다. 콜아웃이 있으면 `Box(120, 270, 1680, 500)`이다. 콜아웃은 y 790px에서 시작한다.
-- 테마는 `Theme(key, box, box_co, wide=True, compact=False, square=True)`다. `BAND`, `RAIL`도 있지만 덱은 `ECHO`를 쓴다. 우상단 accent 사각형을 빼려면 `TH = dataclasses.replace(ECHO, square=False)`로 둔다.
+- 테마는 `Theme(key, box, box_co, wide=True, compact=False, square=SQUARE)`다. `BAND`, `RAIL`도 있지만 덱은 `ECHO`를 쓴다. 우상단 accent 사각형은 frame.md 머리말 `square:`를 따른다(기본 켜짐). 덱 전체에서 빼려면 `build/py build/theme.py set square=off`를 돌린다. 한 장만 빼려면 `opener(..., square=False)`나 `dataclasses.replace(ECHO, square=False)`를 그 장에 준다.
 - 콜아웃 `kind`는 note(📝 primary), tip과 insight(💡 teal), warning(⚠️ yellow), important(❗ accent), caution(🔥 gold), question(❓ gold)이다. 괄호 안은 frame.md `colors`의 키다.
 - 라벨 글은 `LABEL[kind]`다. `set_lang(lang)`이 talk.json `lang`에 맞춰 바꾼다(ko: 참고, 팁, 핵심, 주의, 중요, 경고, 질문).
 - 콜아웃을 주면 그림 상자 높이가 처음부터 500px로 줄어든다. 콜아웃은 장당 하나, 한 줄, 15단어 이하다.
@@ -144,16 +144,16 @@ f'<g {a("shift", 2.5, 1.0, sx=300, ease="none")}>...</g>'   # 오른쪽으로 30
 
 ```python
 # figs.py. 값은 빌드 때 frame.md colors에서 읽는다(theme.PALETTE). 주석은 frame.md 키다.
-BLUE, RED, INK, MUTED, LINE, SILVER     # primary, accent, ink, muted, line, silver
-GOLD, TEAL, YELLOW, PAPER               # gold, teal, yellow, paper
-TEAL_INK, GOLD_INK, YELLOW_INK          # teal-ink, gold-ink, yellow-ink
-TINT_BLUE, TINT_TEAL, TINT_YELLOW, TINT_RED, TINT_GOLD   # tint-blue, tint-teal, tint-yellow, tint-red, tint-gold
-PRIMARY, ACCENT                         # BLUE, RED와 같은 값
+PRIMARY, ACCENT, INK, MUTED, LINE, SILVER   # primary, accent, ink, muted, line, silver
+GOLD, TEAL, YELLOW, PAPER                   # gold, teal, yellow, paper
+TEAL_INK, GOLD_INK, YELLOW_INK              # teal-ink, gold-ink, yellow-ink
+TINT_PRIMARY, TINT_ACCENT, TINT_TEAL, TINT_YELLOW, TINT_GOLD   # tint-primary, tint-accent, tint-teal, tint-yellow, tint-gold
+BLUE, RED, TINT_BLUE, TINT_RED              # 옛 이름. PRIMARY, ACCENT, TINT_PRIMARY, TINT_ACCENT와 같은 값
 ```
 
 - 색 상수는 빌드 때 frame.md `colors`에서 읽는다. 덱 코드에 hex를 쓰지 않고 이 상수를 쓴다. 그래야 `theme.py set`으로 바꾼 색이 그림에도 간다.
-- `BLUE`와 `RED`는 primary와 accent 역할의 이름이다. 기본 색이 파랑과 빨강이라서 붙은 이름이다. `theme.py set primary=#0B6E4F` 뒤에는 `BLUE`가 그 초록이다.
-- 글자 색은 BLUE, RED, INK, MUTED, PAPER만 된다. 나머지는 선, 채움, 콜아웃 색이다.
+- `PRIMARY`와 `ACCENT`는 발표자 브랜드의 두 역할이다. 기본(slate 프리셋)은 회청색과 주홍이다. brand나 `theme.py`로 색을 바꾸면 상수의 값도 바뀐다. 옛 이름 `BLUE`, `RED`도 같은 값이다.
+- 글자 색은 PRIMARY, ACCENT, INK, MUTED, PAPER만 된다. 나머지는 선, 채움, 콜아웃 색이다.
 - SVG 글자 클래스는 `.lb`(32px, 500), `.lb.mu`(회색), `.vn`(52px, 700, 값 숫자), `.c`(가운데 맞춤), `.e`(끝 맞춤)다. `.dr`은 `draw`용이다.
 - HTML 글자 클래스는 `.lb2`(32px)와 `.mu`·`.bl`·`.rd`, `.hd`(40px, 600)와 `.bl`·`.rd`다. 그림 안 큰 숫자는 `.st-n`, 그 밑 회색 줄은 `.st-l`이다.
 - `class="cite"`는 출처 표시다. audit이 그 안의 글을 글자 예산에서 빼고 크기 하한을 20px로 둔다. 모양은 바꾸지 않는다. 장 아래 출처 줄(`slide(cite=...)`가 만드는 `footer.cite`)만 20px 회색으로 그려진다. 발표자가 요청한 장에만 쓴다.
@@ -278,7 +278,8 @@ text-exceptions:
 | `bash build/harness/audit.sh [덱 폴더]` | check.sh가 부르는 것이다. design.md lint, hyperframes lint, hyperframes check, audit.mjs 순서다 |
 | `./edit.command` | 리허설. 편집 서버(127.0.0.1:3140~3159)를 띄우고 Chrome으로 연다. 발표자 창(P)에서 E로 노트를 고친다. ⌘+Enter로 저장하면 notes.md가 바뀌고 덱을 다시 빌드한다 |
 | `build/py build/theme.py show` | 팔레트를 보인다. 파생 키는 어느 키에서 어떻게 나오는지도 보인다(13절) |
-| `build/py build/theme.py set primary=#0B6E4F accent=#C8553D` | frame.md `colors`의 그 줄과 거기서 나오는 파생 키를 고친다 |
+| `build/py build/theme.py set primary=#0B6E4F accent=#C8553D` | frame.md `colors`의 그 줄과 거기서 나오는 파생 키를 고친다. `square=on`과 `square=off`도 받는다 |
+| `build/py build/theme.py presets`, `preset navy` | 색 프리셋(`build/themes.json`)을 보이고, 고른 프리셋의 바탕 키를 모두 `set`한다 |
 | `node build/harness/hold-shots.mjs <dist html> <outdir> <sceneId>...` | 장의 hold마다 `<NN>-<sceneId>-h<k>.png`를 찍는다 |
 | `node build/harness/presenter-shot.mjs <dist html> <out.png> [단계 수]` | 단독 파일에서 P로 발표자 창을 열고, 단계 수만큼 → 를 누른 뒤 발표자 창을 찍는다. 장 이름, 번호, 노트 앞부분을 JSON으로 찍는다 |
 | `node build/harness/record-demo.mjs <dist html> <outdir> <sceneId>...` | 청중 화면을 녹화해 `<outdir>/demo.mp4`를 쓴다(ffmpeg 필요). 장마다 진입과 클릭을 차례로 재생한다. 클릭 0.25초 뒤의 timeline 시각을 JSON으로 찍는다. 그 값이 두 hold 사이면 모션이 재생된 것이다 |
@@ -327,14 +328,17 @@ F_("charge", "Charging takes three time constants", charge_fig, holds=CHARGE_HOL
 
 - 슬라이드의 모든 색은 frame.md 머리말 `colors`에서 나온다. `build/theme.py`가 빌드할 때 그 블록을 줄 단위로 읽는다. PyYAML은 쓰지 않는다.
 - 색 줄은 두 칸 들여 `key: "#RRGGBB"` 꼴로 쓴다. 블록 안에 빈 줄을 두지 않는다. 꼴이 틀리거나 키가 빠지면 빌드가 그 줄이나 키를 대며 멈춘다.
-- engine.py는 키마다 CSS 변수 `--<key>`와 `--<key>-rgb`(예: `33, 85, 164`)를 만든다. 반투명 색은 `rgba(var(--paper-rgb), 0.13)`처럼 쓴다.
-- 옛 CSS 이름도 된다. `--blue`는 `--primary`, `--red`는 `--accent`, `--gray`는 `--muted`, `--blue2`는 `--primary`, `--soft`는 `--tint-blue`다.
+- engine.py는 키마다 CSS 변수 `--<key>`와 `--<key>-rgb`(예: `51, 65, 85`)를 만든다. 반투명 색은 `rgba(var(--paper-rgb), 0.13)`처럼 쓴다.
+- 옛 CSS 이름도 된다. `--blue`와 `--blue2`는 `--primary`, `--red`는 `--accent`, `--tint-blue`와 `--soft`는 `--tint-primary`, `--tint-red`는 `--tint-accent`, `--gray`는 `--muted`다.
 - 엔진의 `.hl`, `.kicker`, `.rule`은 `--hl`을 쓴다. 기본은 primary이고, `slide(part="p2")`인 장에서는 teal이다. 전에는 이 변수 이름이 `--accent`였다. 이제 `--accent`는 frame.md accent다.
 - clean_themes.py `CALLOUTS`와 figs.py 색 상수(4절)도 같은 팔레트를 쓴다.
 
 ```bash
 build/py build/theme.py show
 build/py build/theme.py set primary=#0B6E4F accent=#C8553D
+build/py build/theme.py set square=off
+build/py build/theme.py presets
+build/py build/theme.py preset navy
 ```
 
 - `set`은 준 키의 줄만 고친다. 값이 바뀐 키에서 나오는 파생 키도 다시 계산해 고친다. 같은 호출에서 파생 키를 직접 주면 그 값을 쓴다.
@@ -342,14 +346,16 @@ build/py build/theme.py set primary=#0B6E4F accent=#C8553D
 
 | 파생 키 | 바탕 키 | 규칙 |
 |---|---|---|
-| `tint-blue`, `tint-red` | primary, accent | tint |
+| `tint-primary`, `tint-accent` | primary, accent | tint |
 | `tint-teal`, `tint-yellow`, `tint-gold` | teal, yellow, gold | tint |
 | `teal-ink`, `yellow-ink`, `gold-ink` | teal, yellow, gold | ink (각자의 tint 위) |
 
-- 기본 tint 다섯 개는 이 규칙으로 계산한 값과 같다. 기본 ink 세 개는 손으로 고른 값이다. 바탕 키를 바꿀 때만 규칙으로 다시 계산한다.
+- 기본 파생 키 여덟 개는 모두 이 규칙으로 계산한 값이다(`theme.derive`). 바탕 키를 바꿀 때 규칙으로 다시 계산한다.
 - 흰 글자가 primary 위에서 4.5:1 미만이면 경고한다. primary나 accent가 흰 바탕에서 3:1 미만이어도 경고한다. 경고가 나도 파일은 고치고 0으로 끝난다.
 - 모르는 키나 `#RRGGBB`가 아닌 값을 주면 아무것도 고치지 않고 2로 끝난다.
-- `./talk new`는 키트 루트에 `brand/colors.json`이 있으면 새 발표 폴더에서 `theme.py set`을 돌린다.
+- 프리셋은 `build/themes.json`에 있다. slate가 기본이고 바탕 키를 모두 적는다. navy, forest, violet은 바꾸는 키(primary, accent)만 적고 나머지는 slate를 따른다. `preset <이름>`은 그 프리셋의 바탕 키를 모두 `set`한다.
+- 사각형은 frame.md 머리말의 `square: true` 또는 `false`다. 줄이 없으면 켜짐이다. clean_themes.py는 `theme.SQUARE`를 `Theme`과 `opener`의 기본값으로 쓴다. 끝 장은 언제나 사각형이 없다.
+- `./talk new`와 키트 루트의 `./talk brand apply <발표>`는 `brand/brand.json`의 프리셋, 색, 사각형 설정을 이 폴더의 `theme.py set`으로 입힌다.
 
 로고와 마스코트는 `composition/assets/`의 파일 이름으로 찾는다. clean_themes.py가 빌드할 때 본다.
 
@@ -363,5 +369,5 @@ build/py build/theme.py set primary=#0B6E4F accent=#C8553D
 - 작은 로고는 207 × 42px 상자와 넓이가 같고 300 × 64px 안에 든다. 끝 장 로고는 738 × 150px 상자와 넓이가 같고 1100 × 240px 안에 든다.
 - 로고 파일이 없으면 작은 로고와 로고 카드가 빠진다. 끝 장에는 맺음말만 가운데에 남는다. 표지의 이름과 소속은 로고 자리만큼 내려간다.
 - 마스코트 파일이 있어도 talk.json `"mascot": false`이면 쓰지 않는다.
-- `./talk new`는 키트 루트 `brand/`의 같은 이름 파일을 이 폴더로 복사한다.
+- `./talk new`와 `./talk brand apply`는 키트 루트 `brand/`의 같은 이름 파일을 이 폴더로 복사한다.
 - 파일을 넣거나 바꾸면 `./build.sh`를 다시 돌린다. 크기를 읽을 수 없는 SVG는 빌드를 멈춘다.

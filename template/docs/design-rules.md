@@ -204,9 +204,9 @@
 ## 9. 색과 표지
 
 - 색은 `frame.md` `colors`의 색만 쓴다. [검사]
-  - `build/figs.py`의 색 상수(`BLUE`, `RED`, `INK`, `MUTED`, `LINE`, `SILVER`, `GOLD`, `TEAL`, `YELLOW`, `PAPER` 등)를 쓰고 새 값을 만들지 않는다. 덱 코드에 hex를 쓰지 않는다.
-  - `BLUE`는 primary, `RED`는 accent 역할의 이름이다. 덱의 색이 바뀌면 이 상수의 값도 바뀐다.
-- 색을 바꿀 때는 `build/py build/theme.py set primary=#RRGGBB`처럼 `frame.md`를 고친다(`api.md` 13절). 발표자가 요청하지 않으면 색을 바꾸자고 제안하지 않는다.
+  - `build/figs.py`의 색 상수(`PRIMARY`, `ACCENT`, `INK`, `MUTED`, `LINE`, `SILVER`, `GOLD`, `TEAL`, `YELLOW`, `PAPER` 등)를 쓰고 새 값을 만들지 않는다. 덱 코드에 hex를 쓰지 않는다.
+  - `PRIMARY`와 `ACCENT`는 발표자 브랜드의 두 색이다(옛 이름 `BLUE`, `RED`). 덱의 색이 바뀌면 이 상수의 값도 바뀐다.
+- 색을 바꿀 때는 `build/py build/theme.py set primary=#RRGGBB`나 `build/py build/theme.py preset <이름>`으로 `frame.md`를 고친다(`api.md` 13절). 발표자가 요청하지 않으면 색을 바꾸자고 제안하지 않는다.
 - 글자 색은 ink, muted(`MUTED`), primary, accent, primary 장 위의 흰색(paper)이다. [검사]
   - accent 글자는 큰 글자에만 쓴다.
 - silver, gold, teal, yellow, line(연회색), 틴트로 글자를 쓰지 않는다. [검사]
@@ -216,8 +216,8 @@
 - 일반 장은 echo 틀(`TH = ECHO`)이다.
   - 흰 바탕, 검은 제목, 제목 뒤 좌상단의 옅은 primary 세리프 절 번호, 우상단 accent 테두리 사각형, 우하단 쪽 번호가 있다.
   - 로고 파일이 있으면 `add_logo`가 끝 장만 빼고 모든 장 좌하단에 작은 로고를 붙인다.
-- 우상단 사각형은 기본으로 둔다. 발표자가 빼라고 하면 모든 장에서 함께 뺀다.
-  - `dataclasses.replace(ECHO, square=False)`, `opener(..., square=False)`, `title_card(..., square=False)`를 쓴다.
+- 우상단 사각형은 `frame.md` 머리말 `square:`를 따른다(기본 켜짐). 발표자가 빼라고 하면 모든 장에서 함께 뺀다.
+  - `build/py build/theme.py set square=off`를 돌린다. deck.py는 고치지 않는다.
 - 표지는 `title_card`가 talk.json으로 만든다(`build/deck.py` `_cover()`).
   - 랩미팅: 제목은 "Lab meeting, 9 Nov 2026"이다. 그 밑 teal 이탤릭 줄은 그날의 주제(talk.json `topic`)다.
   - 다른 발표: 제목은 발표 제목(`title`)이다. teal 줄은 "행사, 날짜"다.

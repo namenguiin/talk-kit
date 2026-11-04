@@ -19,7 +19,7 @@ from engine import SLIDES, a, a2, build  # noqa: E402
 import clean_themes  # noqa: E402
 from clean_themes import (CSS, ECHO, LABEL, add_logo, closing_card, compare, equation, figure,  # noqa: E402
                           opener, statement, title_card)
-from figs import (BLUE, INK, LINE, MUTED, RED, SILVER, axes, lin, poly, svg, txt, xtick, ytick,  # noqa: E402
+from figs import (ACCENT, INK, LINE, MUTED, PRIMARY, SILVER, axes, lin, poly, svg, txt, xtick, ytick,  # noqa: E402
                   zoom_svg)
 import speaker_notes  # noqa: E402
 
@@ -128,7 +128,7 @@ def swing_fig(w, h):
     pts = " ".join(f"{x:.2f},{-y:.3f}" for x, y in zip(xs, ys))  # y flipped: SVG y runs down
     vec = 'vector-effect="non-scaling-stroke"'
     layer = (f'<line x1="0" y1="0" x2="30" y2="0" stroke="{LINE}" stroke-width="2" {vec}/>'
-             f'<g {a("wipe", 0.4, 1.0)}><polyline points="{pts}" fill="none" stroke="{BLUE}" stroke-width="5" '
+             f'<g {a("wipe", 0.4, 1.0)}><polyline points="{pts}" fill="none" stroke="{PRIMARY}" stroke-width="5" '
              f'stroke-linejoin="round" {vec}/></g>')
     X0, X1 = lin(0, 30, L, R), lin(ZOOM_AT, ZOOM_AT + PERIOD, L, R)
     Y = lin(-11, 11, B, T)
@@ -156,7 +156,7 @@ def sketch_decay(w, h):
     env = [math.exp(-x / 3) for x in xs]
     swing = [e * math.cos(2 * math.pi * x) for x, e in zip(xs, env)]
     return svg(w, h, poly(X, Y, xs, env, SILVER, width=3, dash="10 8")
-               + poly(X, Y, xs, [-e for e in env], SILVER, width=3, dash="10 8") + poly(X, Y, xs, swing, BLUE, width=5))
+               + poly(X, Y, xs, [-e for e in env], SILVER, width=3, dash="10 8") + poly(X, Y, xs, swing, PRIMARY, width=5))
 
 
 def sketch_peaks(w, h):
@@ -166,7 +166,7 @@ def sketch_peaks(w, h):
     for i in range(7):
         v = 0.9 * 0.8 ** i
         o.append(f'<rect x="{(i + 1) * bw:.0f}" y="{h - 4 - v * (h - 20):.0f}" width="{bw * 0.7:.0f}" '
-                 f'height="{v * (h - 20):.0f}" rx="4" fill="{BLUE if i == 0 else SILVER}"/>')
+                 f'height="{v * (h - 20):.0f}" rx="4" fill="{PRIMARY if i == 0 else SILVER}"/>')
     return svg(w, h, "".join(o))
 
 
@@ -234,8 +234,8 @@ def main():
 
     section(3)
     CP("next", "Two changes to try next", [
-        (pendulum(210, 26, BLUE), "Longer string", "Slower swing, same decay?", 0.3),
-        (pendulum(140, 52, RED), "Heavier bob", "Less damping from the air", 1.2),
+        (pendulum(210, 26, PRIMARY), "Longer string", "Slower swing, same decay?", 0.3),
+        (pendulum(140, 52, ACCENT), "Heavier bob", "Less damping from the air", 1.2),
     ], holds=[1.2, 2.1], sec="04")
 
     closing_card(mascot=MASCOT)

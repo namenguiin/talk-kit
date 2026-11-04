@@ -3,6 +3,8 @@
 
   ./talk setup                         처음 한 번: node 도구 설치, Chrome·Pillow 준비, 점검
   ./talk profile [--name ...]          발표자 정보 보기, 저장 (profile.json, 표지에 들어간다)
+  ./talk brand [show|presets|set|apply|preview|reset]
+                                       학교·랩 색, 로고, 마스코트 (brand/, 새 발표에 입힌다)
   ./talk new <종류> <날짜> [행사]       새 발표 폴더 talks/<날짜>-<행사>/ (--title, --topic, --lang ko, --name)
   ./talk build [발표]                  덱 빌드 (build.sh)
   ./talk check [발표]                  디자인 검사 (HARNESS: PASS / FAIL)
@@ -15,6 +17,8 @@
 종류: lab-meeting(lab), conference(conf), seminar, class, journal-club(jc).
 [발표]는 폴더 경로나 폴더 이름 일부다. 생략하면 지금 폴더, 아니면 가장 최근에 고친 발표를 쓴다.
 profile 옵션: --name, --name-ko, --affiliation, --affiliation-ko, --lang en|ko, --notes-lang ko|en, --talks-dir
+brand set 인자: --preset <이름>, primary=#RRGGBB accent=#RRGGBB (다른 색 키도), --logo <파일|none>,
+  --mascot <파일|none>, --mascot-closing <파일|none>, --square on|off, --source "<색 출처>"
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -32,6 +37,9 @@ KIT = os.path.dirname(os.path.realpath(__file__))
 TEMPLATE = os.path.join(KIT, "template")
 PROFILE = os.path.join(KIT, "profile.json")
 BRAND = os.path.join(KIT, "brand")
+BRAND_JSON = os.path.join(BRAND, "brand.json")
+BRAND_LEGACY = os.path.join(BRAND, "colors.json")  # the first kit's file: {"primary": ..., "accent": ...}
+PREVIEW = "_brand-preview"  # talks/<this>/ is ./talk brand preview's folder; ./talk list skips names starting with _
 NODE_MAJOR = 22
 TYPES = {
     "lab-meeting": ("랩미팅", ["lab", "lm", "labmeeting", "랩미팅"]),
@@ -171,7 +179,7 @@ def all_talks():
     base = talks_dir()
     if not os.path.isdir(base):
         return []
-    out = [os.path.join(base, n) for n in os.listdir(base) if is_talk(os.path.join(base, n))]
+    out = [os.path.join(base, n) for n in os.listdir(base) if not n.startswith("_") and is_talk(os.path.join(base, n))]
     return sorted(out, key=lambda d: os.path.getmtime(os.path.join(d, "talk.json")))
 
 
@@ -225,10 +233,59 @@ def pillow_python():
     return ""
 
 
-def brand_files():
-    if not os.path.isdir(BRAND):
-        return []
-    return sorted(n for n in os.listdir(BRAND) if n != "README.md" and not n.startswith("."))
+_THEME = None
+
+
+def kit_theme():
+    """template/build/theme.py as a module: presets, colour derivation and contrast for the brand commands."""
+    global _THEME
+    if _THEME is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("kit_theme", os.path.join(TEMPLATE, "build", "theme.py"))
+        _THEME = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_THEME)
+    return _THEME
+
+
+def brand_asset(stem):
+    """brand/<stem>.<ext> of the first file found, or ""."""
+    exts = dict(BRAND_ASSETS)[stem]
+    return next((os.path.join(BRAND, f"{stem}.{e}") for e in exts if os.path.isfile(os.path.join(BRAND, f"{stem}.{e}"))), "")
+
+
+def brand_config():
+    """brand.json as {"preset", "colors", "square", "source"} with defaults, plus "configured": whether the presenter
+    has set anything (brand.json, the older colors.json, or a logo or mascot file)."""
+    raw = load_json(BRAND_JSON) if os.path.isfile(BRAND_JSON) else None
+    if os.path.isfile(BRAND_JSON) and not isinstance(raw, dict):
+        die(f"{rel(BRAND_JSON)}를 읽지 못했다. JSON 객체여야 한다(./talk brand reset 뒤 다시 정할 수 있다).")
+    if raw is None and os.path.isfile(BRAND_LEGACY):
+        raw = {"colors": load_json(BRAND_LEGACY) or {}}
+    cfg = {"preset": kit_theme().DEFAULT_PRESET, "colors": {}, "square": True, "source": ""}
+    cfg.update({k: v for k, v in (raw or {}).items() if k in cfg})
+    if not isinstance(cfg["colors"], dict):
+        die(f'{rel(BRAND_JSON)}의 colors는 {{"primary": "#0B6E4F"}} 꼴의 객체여야 한다.')
+    cfg["configured"] = raw is not None or any(brand_asset(stem) for stem, _ in BRAND_ASSETS)
+    return cfg
+
+
+def brand_palette(cfg):
+    """(base colours to set in a talk, the full palette with derived keys) for a brand config."""
+    th = kit_theme()
+    table = th.presets()
+    if cfg["preset"] not in table:
+        die(f"brand.json의 preset \"{cfg['preset']}\"이 없다. 프리셋: {', '.join(table)}")
+    want = {**table[cfg["preset"]]["colors"], **{k: v.upper() for k, v in cfg["colors"].items()}}
+    return want, th.derive(want)
+
+
+def brand_summary():
+    cfg = brand_config()
+    if not cfg["configured"]:
+        return f"설정 전 (기본 프리셋 {cfg['preset']}, 로고 없음)"
+    _, pal = brand_palette(cfg)
+    files = [os.path.basename(p) for p in (brand_asset(stem) for stem, _ in BRAND_ASSETS) if p]
+    return f"프리셋 {cfg['preset']}, primary {pal['primary']}, accent {pal['accent']}" + (f", {', '.join(files)}" if files else "")
 
 
 def checks():
@@ -247,8 +304,7 @@ def checks():
     out.append(("profile.json (표지의 이름과 소속)", bool(who), who or "없음 (./talk profile --name ... --affiliation ...)", False))
     agents = [a for a in ("claude", "codex") if shutil.which(a)]
     out.append(("에이전트 CLI", bool(agents), ", ".join(agents) or "없음 (Claude Code 권장)", False))
-    bf = brand_files()
-    out.append(("brand/ (내 색, 로고, 마스코트)", True, ", ".join(bf) or "없음 (기본 색, 로고 없음)", False))
+    out.append(("brand/ (색, 로고, 마스코트)", True, brand_summary(), False))
     return out
 
 
@@ -330,13 +386,15 @@ def cmd_doctor(args):
 
 # ---------------------------------------------------------------- new talk
 
-def apply_brand(folder):
-    """Copy brand/ logo and mascot files into the talk and set brand/colors.json in its frame.md."""
+def apply_brand(folder, cfg=None):
+    """Copy brand/ logo and mascot files into the talk and set the brand's colours and square in its frame.md.
+    A stem brand/ has no file for stays as it is in the talk. Returns the parts applied."""
+    cfg = cfg or brand_config()
     done = []
     assets = os.path.join(folder, "composition", "assets")
     os.makedirs(assets, exist_ok=True)
     for stem, exts in BRAND_ASSETS:
-        src = next((os.path.join(BRAND, f"{stem}.{e}") for e in exts if os.path.isfile(os.path.join(BRAND, f"{stem}.{e}"))), "")
+        src = brand_asset(stem)
         if not src:
             continue
         for e in exts:  # one file per stem, so the engine never picks a stale one
@@ -345,24 +403,30 @@ def apply_brand(folder):
                 os.remove(old)
         shutil.copy2(src, os.path.join(assets, os.path.basename(src)))
         done.append(os.path.basename(src))
-    colors_path = os.path.join(BRAND, "colors.json")
-    if os.path.isfile(colors_path):
-        colors = load_json(colors_path)
-        if not isinstance(colors, dict) or not all(isinstance(v, str) for v in colors.values()):
-            die(f'{rel(colors_path)}는 {{"primary": "#0B6E4F", "accent": "#C8553D"}} 꼴의 JSON 객체여야 한다.')
-        if colors:
-            r = run([pillow_python() or "python3", "build/theme.py", "set", *[f"{k}={v}" for k, v in colors.items()]],
-                    cwd=folder, quiet=True)
-            out = (r.stdout + r.stderr).strip()
-            if r.returncode != 0:
-                die(f"brand/colors.json을 적용하지 못했다:\n{out}")
-            if out:
-                say(out)
-            done.append("colors.json")
+    if not cfg["configured"]:
+        return done
+    want, _ = brand_palette(cfg)
+    with open(os.path.join(folder, "frame.md"), encoding="utf-8") as f:
+        keys = set(re.findall(r'^\s+([\w-]+):\s*"?#[0-9A-Fa-f]{6}', f.read(), re.M))
+    args = [f"{k}={v}" for k, v in want.items() if k in keys]
+    skipped = [k for k in want if k not in keys]
+    with open(os.path.join(folder, "build", "theme.py"), encoding="utf-8") as f:
+        knows_square = "SQUARE" in f.read()
+    if knows_square:
+        args.append(f"square={'on' if cfg['square'] else 'off'}")
+    elif not cfg["square"]:
+        say("  이 발표의 엔진은 사각형 설정을 모르는 옛 판이라 사각형은 그대로 둔다.")
+    r = run([pillow_python() or "python3", "build/theme.py", "set", *args], cwd=folder, quiet=True)
+    if r.returncode != 0:
+        die(f"brand 색을 적용하지 못했다:\n{(r.stdout + r.stderr).strip()}")
+    if skipped:
+        say(f"  이 발표의 frame.md에 없는 색 키라서 건너뛰었다: {', '.join(skipped)}")
+    done.append(f"프리셋 {cfg['preset']}" + (" + 색 " + ", ".join(cfg["colors"]) if cfg["colors"] else "")
+                + ("" if cfg["square"] or not knows_square else ", 사각형 끔"))
     return done
 
 
-def scaffold(folder, ttype, date, event, title, topic, prof, lang, quiet=False):
+def scaffold(folder, ttype, date, event, title, topic, prof, lang, quiet=False, brand=None):
     if os.path.exists(folder):
         die(f"이미 있다: {folder}")
     shutil.copytree(TEMPLATE, folder, ignore=IGNORE, symlinks=True)
@@ -389,7 +453,7 @@ def scaffold(folder, ttype, date, event, title, topic, prof, lang, quiet=False):
               .replace("{{CREATED}}", datetime.date.today().isoformat()))
     with open(os.path.join(folder, "README.md"), "w", encoding="utf-8") as f:
         f.write(readme)
-    branded = apply_brand(folder)
+    branded = apply_brand(folder, brand)
     r = run([pillow_python() or "python3", "build/deck.py"], cwd=folder, quiet=True)
     if r.returncode != 0:
         say((r.stdout + r.stderr)[-2000:])
@@ -437,6 +501,259 @@ def cmd_new(args):
     say(f"  자료(논문 PDF, 그림, 결과)는 {rel(os.path.join(folder, 'sources'))}/ 에 둔다.")
     if ttype != "lab-meeting" and not event:
         say("  행사 이름이 비었다. talk.json의 event에 적는다(표지에 나온다).")
+    if not brand_config()["configured"]:
+        say(f"  색: brand 설정 전이라 기본 프리셋 {kit_theme().DEFAULT_PRESET}로 만들었다. 학교·랩 색과 로고는 ./talk brand set ... "
+            f"으로 정하고 ./talk brand apply {os.path.basename(folder)} 로 이 발표에 입힌다.")
+
+
+# ---------------------------------------------------------------- brand
+
+def _image_problem(path, stem):
+    """"" when path is an image the engine can use for stem, else the reason."""
+    exts = dict(BRAND_ASSETS)[stem]
+    ext = os.path.splitext(path)[1].lower().lstrip(".")
+    if ext not in exts:
+        return f"{stem}는 {', '.join(exts)}, jpg 파일이어야 한다(받은 파일: {os.path.basename(path)})."
+    with open(path, "rb") as f:
+        data = f.read()
+    if ext == "png" and data[:8] != b"\x89PNG\r\n\x1a\n":
+        return f"{os.path.basename(path)}는 PNG 파일이 아니다."
+    if ext == "webp" and not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
+        return f"{os.path.basename(path)}는 WebP 파일이 아니다."
+    if ext == "svg":
+        tag = re.search(rb"<svg\b[^>]*>", data)
+        if not tag:
+            return f"{os.path.basename(path)}에 <svg> 태그가 없다."
+        if not re.search(rb"viewBox\s*=", tag.group(0)) and not (re.search(rb"(?<![\w-])width\s*=", tag.group(0))
+                                                              and re.search(rb"(?<![\w-])height\s*=", tag.group(0))):
+            return f"{os.path.basename(path)}의 <svg>에 viewBox(또는 width와 height)가 없어 비율을 알 수 없다."
+    if len(data) > 3_000_000:
+        say(f"  참고: {os.path.basename(path)}가 {len(data) / 1e6:.1f} MB다. 발표 HTML에 그대로 들어가니 줄이면 좋다.")
+    return ""
+
+
+def _jpg_to_png(src, stem):
+    """PNG bytes of a JPEG (the engine embeds svg, png and webp only). Needs Pillow."""
+    py = pillow_python()
+    if not py:
+        die("jpg를 png로 바꾸려면 Pillow가 필요하다. ./talk setup 을 돌리거나 png로 저장해 다시 준다.", 2)
+    tmp = os.path.join(BRAND, f".{stem}-from-jpg.png")
+    r = run([py, "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])",
+             src, tmp], quiet=True)
+    if r.returncode != 0:
+        die(f"{os.path.basename(src)}를 png로 바꾸지 못했다:\n{(r.stdout + r.stderr).strip()[-600:]}", 2)
+    with open(tmp, "rb") as f:
+        data = f.read()
+    os.remove(tmp)
+    say(f"  {os.path.basename(src)}를 png로 바꿔 저장한다. jpg라서 배경이 투명하지 않다.")
+    return data
+
+
+def _brand_warnings(pal):
+    th = kit_theme()
+    out = []
+    c = th.contrast(pal["paper"], pal["primary"])
+    if c < 4.5:
+        out.append(f"경고: 표지와 절 오프너의 흰 글씨가 primary 위에서 {c:.2f}:1이다. 4.5:1보다 낮으니 더 진한 primary를 고른다.")
+    for k in ("primary", "accent"):
+        c = th.contrast(pal[k], pal["paper"])
+        if c < 3:
+            out.append(f"경고: {k}가 흰 바탕 위에서 {c:.2f}:1이다. 3:1보다 낮아 큰 글자와 표시가 흐리게 보인다.")
+    c = th.contrast(pal["teal"], pal["primary"])
+    if c < 3:
+        out.append(f"경고: 표지의 이탤릭 부제(teal)가 primary 위에서 {c:.2f}:1이다. teal=#RRGGBB로 더 밝은 색을 준다.")
+    return out
+
+
+def brand_show(args):
+    if args:
+        die("사용법: ./talk brand show", 2)
+    th = kit_theme()
+    cfg = brand_config()
+    table = th.presets()
+    _, pal = brand_palette(cfg)
+    if not cfg["configured"]:
+        say(f"brand: 설정 전. 새 발표는 기본 프리셋 {cfg['preset']}({table[cfg['preset']]['about']})로 만든다. 로고는 없다.")
+        say("  정하는 법: ./talk brand set --preset <이름> 이나 ./talk brand set primary=#RRGGBB accent=#RRGGBB,")
+        say("  로고와 마스코트는 ./talk brand set --logo <파일> --mascot <파일>. 프리셋 목록은 ./talk brand presets.")
+        return
+    say(f"brand ({rel(BRAND_JSON)}, 새 발표에 입힌다)")
+    say(f"  프리셋: {cfg['preset']} ({table[cfg['preset']]['about']})")
+    for k in ("primary", "accent", *[k for k in cfg["colors"] if k not in ("primary", "accent")]):
+        say(f"  {k}: {pal[k]} ({'brand.json' if k in cfg['colors'] else '프리셋'})")
+    say(f"  사각형: {'켜짐' if cfg['square'] else '꺼짐'}")
+    names = {"logo": "로고", "mascot": "표지 마스코트", "mascot-closing": "끝 장 마스코트"}
+    for stem, _ in BRAND_ASSETS:
+        p = brand_asset(stem)
+        say(f"  {names[stem]}: {rel(p) if p else '없음'}")
+    if cfg["source"]:
+        say(f"  색 출처: {cfg['source']}")
+    c = kit_theme().contrast
+    say(f"  대비: 흰 글씨/primary {c(pal['paper'], pal['primary']):.1f}:1, primary/흰 바탕 "
+        f"{c(pal['primary'], pal['paper']):.1f}:1, accent/흰 바탕 {c(pal['accent'], pal['paper']):.1f}:1")
+    for w in _brand_warnings(pal):
+        say("  " + w)
+
+
+def brand_presets(args):
+    if args:
+        die("사용법: ./talk brand presets", 2)
+    th = kit_theme()
+    cfg = brand_config()
+    for name, spec in th.presets().items():
+        c = spec["colors"]
+        tags = [t for t, on in (("기본", name == th.DEFAULT_PRESET), ("지금 brand", cfg["configured"] and name == cfg["preset"])) if on]
+        say(f"  {name:8s} primary {c['primary']}  accent {c['accent']}  {spec['about']}" + (f"  [{', '.join(tags)}]" if tags else ""))
+    say("미리 보기: ./talk brand preview --preset <이름>. 고르기: ./talk brand set --preset <이름>.")
+
+
+def brand_set(args):
+    opts = {"--preset": 0, "--logo": 0, "--mascot": 0, "--mascot-closing": 0, "--square": 0, "--source": 0}
+    vals, flags, pos = parse(args, opts)
+    if flags:
+        die(f"모르는 옵션: {' '.join(sorted(flags))} (쓸 수 있는 것: {', '.join(opts)}, key=#RRGGBB)", 2)
+    if not pos and all(v is None for v in vals.values()):
+        die("사용법: ./talk brand set [--preset 이름] [primary=#RRGGBB accent=#RRGGBB ...] [--logo 파일|none] "
+            "[--mascot 파일|none] [--mascot-closing 파일|none] [--square on|off] [--source \"색 출처\"]", 2)
+    th = kit_theme()
+    raw = load_json(BRAND_JSON) if os.path.isfile(BRAND_JSON) else None
+    if not isinstance(raw, dict):
+        raw = {"colors": load_json(BRAND_LEGACY) or {}} if os.path.isfile(BRAND_LEGACY) else {}
+    if vals["--preset"] is not None:
+        table = th.presets()
+        if vals["--preset"] not in table:
+            die(f"프리셋 \"{vals['--preset']}\"이 없다. 프리셋: {', '.join(table)}", 2)
+        raw["preset"] = vals["--preset"]
+        if not pos:  # a new preset starts clean unless the same call gives colours
+            raw.pop("colors", None)
+    colors = dict(raw.get("colors") or {})
+    for p in pos:
+        k, sep, v = p.partition("=")
+        k, v = k.strip(), v.strip()
+        if not sep or not k:
+            die(f"{p}: 색은 key=#RRGGBB로 준다. 예: primary=#0B6E4F", 2)
+        if k not in th.REQUIRED:
+            die(f"모르는 색 키: {k}. 키: {', '.join(th.REQUIRED)}", 2)
+        if v.lower() == "none":
+            colors.pop(k, None)
+            continue
+        if not th.HEX.fullmatch(v):
+            die(f"{k}={v}: 색은 #과 16진수 여섯 자리다. 예: #0B6E4F", 2)
+        colors[k] = v.upper()
+    if pos:
+        raw["colors"] = colors
+    if vals["--square"] is not None:
+        v = vals["--square"].strip().lower()
+        if v not in ("on", "off"):
+            die("--square 는 on 또는 off", 2)
+        raw["square"] = v == "on"
+    if vals["--source"] is not None:
+        raw["source"] = vals["--source"].strip()
+    os.makedirs(BRAND, exist_ok=True)
+    for stem, opt in (("logo", "--logo"), ("mascot", "--mascot"), ("mascot-closing", "--mascot-closing")):
+        v = vals[opt]
+        if v is None:
+            continue
+        src = "" if v.strip().lower() == "none" else os.path.abspath(os.path.expanduser(v.strip()))
+        data, dest = None, ""
+        if src:
+            if not os.path.isfile(src):
+                die(f"파일이 없다: {v}", 2)
+            if os.path.splitext(src)[1].lower() in (".jpg", ".jpeg"):
+                data, dest = _jpg_to_png(src, stem), os.path.join(BRAND, f"{stem}.png")
+            else:
+                why = _image_problem(src, stem)
+                if why:
+                    die(why, 2)
+                dest = os.path.join(BRAND, stem + os.path.splitext(src)[1].lower())
+                if os.path.realpath(src) == os.path.realpath(dest):
+                    continue  # already the brand file
+                with open(src, "rb") as f:
+                    data = f.read()  # read first: src may be another brand/<stem>.* file removed below
+        for e in dict(BRAND_ASSETS)[stem]:  # one file per stem
+            old = os.path.join(BRAND, f"{stem}.{e}")
+            if os.path.isfile(old):
+                os.remove(old)
+        if data is not None:
+            with open(dest, "wb") as f:
+                f.write(data)
+    raw.setdefault("preset", th.DEFAULT_PRESET)
+    save_json(BRAND_JSON, {k: raw[k] for k in ("preset", "colors", "square", "source") if k in raw})
+    if os.path.isfile(BRAND_LEGACY):
+        os.remove(BRAND_LEGACY)
+        say(f"{rel(BRAND_LEGACY)}의 색을 {rel(BRAND_JSON)}로 옮겼다.")
+    say(f"저장: {rel(BRAND_JSON)}")
+    brand_show([])
+    say("새 발표부터 입혀진다. 이미 만든 발표는 ./talk brand apply <발표>, 미리 보기는 ./talk brand preview.")
+
+
+def brand_reset(args):
+    if args:
+        die("사용법: ./talk brand reset", 2)
+    gone = [p for p in [BRAND_JSON, BRAND_LEGACY] + [os.path.join(BRAND, f"{stem}.{e}") for stem, exts in BRAND_ASSETS for e in exts]
+            if os.path.isfile(p)]
+    for p in gone:
+        os.remove(p)
+    say(f"지웠다: {', '.join(rel(p) for p in gone)}" if gone else "brand/에 지울 설정이 없다.")
+    say(f"새 발표는 기본 프리셋 {kit_theme().DEFAULT_PRESET}로 만든다. 이미 만든 발표는 그대로다.")
+
+
+def brand_apply(args):
+    if len(args) > 1:
+        die("사용법: ./talk brand apply [발표]", 2)
+    deck = resolve(args[0] if args else "")
+    cfg = brand_config()
+    if not cfg["configured"]:
+        die("brand 설정이 없다. ./talk brand set ... 으로 먼저 정한다.", 2)
+    parts = apply_brand(deck, cfg)
+    say(f"입혔다: {rel(deck)} ({', '.join(parts) or '바뀐 것 없음'})")
+    if run(["bash", "build.sh"], cwd=deck, quiet=True).returncode != 0:
+        die(f"빌드가 실패했다. ./talk build {os.path.basename(deck)} 로 메시지를 본다.")
+    say(f"빌드했다. 다음: ./talk check {rel(deck)}")
+
+
+def brand_preview(args):
+    vals, flags, pos = parse(args, {"--preset": 0})
+    if flags or pos:
+        die("사용법: ./talk brand preview [--preset 이름]", 2)
+    cfg = brand_config()
+    if vals["--preset"]:
+        table = kit_theme().presets()
+        if vals["--preset"] not in table:
+            die(f"프리셋 \"{vals['--preset']}\"이 없다. 프리셋: {', '.join(table)}", 2)
+        cfg = {**cfg, "preset": vals["--preset"], "colors": {}, "configured": True}
+    base = talks_dir()
+    os.makedirs(base, exist_ok=True)
+    folder = os.path.join(base, PREVIEW)
+    marker = os.path.join(folder, ".brand-preview")
+    if os.path.exists(folder):
+        if not os.path.isfile(marker):
+            die(f"{rel(folder)}가 있는데 미리 보기 폴더 표시(.brand-preview)가 없다. 지우지 않고 멈춘다.")
+        shutil.rmtree(folder)
+    prof = profile() if profile().get("name") else {"name": "Alex Kim", "affiliation": "Department of Physics, Example University"}
+    scaffold(folder, "lab-meeting", datetime.date.today().isoformat(), "", "", "Brand preview", prof,
+             prof.get("lang", "en"), quiet=True, brand=cfg)
+    with open(marker, "w", encoding="utf-8") as f:
+        f.write("./talk brand preview 가 만든 폴더. 다음 미리 보기가 지우고 다시 만든다.\n")
+    r = run(["bash", "check.sh"], cwd=folder, quiet=True)
+    lines = (r.stdout + r.stderr).strip().splitlines()
+    if r.returncode != 0:
+        say("\n".join(lines[-25:]))
+    say(f"미리 보기 ({'프리셋 ' + cfg['preset'] if vals['--preset'] else 'brand 설정'}): {rel(folder)}")
+    say(f"  컨택트 시트: {rel(os.path.join(folder, 'audit', 'contact-sheet.png'))}")
+    say(f"  {lines[-1] if lines else 'HARNESS: ?'}")
+    if r.returncode != 0:
+        sys.exit(1)
+
+
+def cmd_brand(args):
+    subs = {"show": brand_show, "presets": brand_presets, "set": brand_set, "reset": brand_reset,
+            "apply": brand_apply, "preview": brand_preview}
+    sub = args[0] if args else "show"
+    if sub not in subs:
+        hint = f" 색이나 파일을 정하려면 ./talk brand set {' '.join(args)}" if ("=" in sub or sub.startswith("--")) else ""
+        die(f"모르는 brand 명령: {sub} ({', '.join(subs)}).{hint}", 2)
+    subs[sub](args[1:])
 
 
 # ---------------------------------------------------------------- other commands
@@ -493,11 +810,14 @@ def cmd_update(args):
     say("키트를 새로 받았다. 이미 만든 발표 폴더는 그대로다(엔진과 규칙이 폴더마다 복사돼 있다).")
 
 
-COMMANDS = {"setup": cmd_setup, "profile": cmd_profile, "new": cmd_new, "build": cmd_build, "check": cmd_check,
+COMMANDS = {"setup": cmd_setup, "profile": cmd_profile, "brand": cmd_brand, "new": cmd_new, "build": cmd_build,
+            "check": cmd_check,
             "show": cmd_show, "edit": cmd_edit, "list": cmd_list, "doctor": cmd_doctor, "update": cmd_update}
 
 
 def main(argv):
+    if hasattr(signal, "SIGPIPE"):  # ./talk ... | head: end quietly instead of a BrokenPipeError traceback
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     if not argv or argv[0] in ("-h", "--help", "help"):
         say(__doc__)
         return

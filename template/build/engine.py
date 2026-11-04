@@ -246,8 +246,9 @@ BASE_CSS = r"""
 @font-face { font-family: "Pretendard"; src: url("fonts/PretendardVariable.woff2") format("woff2"); font-weight: 45 930; }
 :root {
 __PALETTE__
-  /* older names: --blue and --red are the primary and accent roles, like BLUE and RED in figs.py */
-  --blue: var(--primary); --red: var(--accent); --gray: var(--muted); --blue2: var(--primary); --soft: var(--tint-blue);
+  /* older names of the roles, like BLUE and RED in figs.py: --blue, --red, --tint-blue, --tint-red are primary and accent */
+  --blue: var(--primary); --red: var(--accent); --gray: var(--muted); --blue2: var(--primary); --soft: var(--tint-primary);
+  --tint-blue: var(--tint-primary); --tint-red: var(--tint-accent);
   --hl: var(--primary);
 }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--paper); }
@@ -303,7 +304,7 @@ html[data-mode="speaker"] #root { visibility: hidden; }
   white-space: nowrap; text-overflow: ellipsis; }
 .hf-ov-label b { margin-right: 8px; color: #FFFFFF; font-weight: 600; }
 .hf-ov-cell.sel .hf-ov-label { color: #FFFFFF; }
-.hf-ov-cell.now .hf-ov-label b { color: #ED1C24; }
+.hf-ov-cell.now .hf-ov-label b { color: #F5C946; }
 .hf-sp { position: fixed; inset: 0; z-index: 5; box-sizing: border-box; display: grid; gap: 18px; padding: 18px;
   grid-template-columns: min(40vw, calc((100vh - 222px) * 8 / 9)) minmax(0, 1fr);
   color: #E8EAED; font-family: "Lexend", sans-serif; }
@@ -312,7 +313,7 @@ html[data-mode="speaker"] #root { visibility: hidden; }
 .hf-sp-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .hf-sp-tag { position: absolute; right: 8px; bottom: 8px; z-index: 1; padding: 3px 9px; border-radius: 4px;
   background: rgba(0, 0, 0, 0.62); color: #FFFFFF; font-size: 15px; font-weight: 500; }
-.hf-sp-end { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #8A8D8F; font-size: 22px; }
+.hf-sp-end { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #9AA0A6; font-size: 22px; }
 .hf-sp-next.end iframe { visibility: hidden; }
 .hf-sp-next.end .hf-sp-end { display: flex; }
 .hf-sp-meta { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 8px 24px; }
@@ -323,7 +324,7 @@ html[data-mode="speaker"] #root { visibility: hidden; }
 .hf-sp-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .hf-sp-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #33363B; }
 .hf-sp-title { flex: 1; overflow: hidden; color: #FFFFFF; font-size: 22px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.hf-sp-status { display: none; padding: 3px 10px; border-radius: 4px; background: #ED1C24; color: #FFFFFF; font-size: 16px; font-weight: 600; }
+.hf-sp-status { display: none; padding: 3px 10px; border-radius: 4px; background: #D93025; color: #FFFFFF; font-size: 16px; font-weight: 600; }
 .hf-sp-status.on { display: block; }
 .hf-sp-notes { flex: 1; min-height: 0; overflow: auto; color: #E8EAED; font-size: 26px; line-height: 1.6; word-break: keep-all;
   white-space: pre-wrap; font-family: "Lexend", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
@@ -333,8 +334,8 @@ html[data-mode="speaker"] #root { visibility: hidden; }
 /* notes editor (only when build/edit_server.py serves the file; see notesEditor in standalone.js) */
 .hf-sp-btn { flex: none; padding: 6px 14px; border: 1px solid #4A4F57; border-radius: 6px; background: #22252A; color: #E8EAED;
   font: 500 15px/1.2 "Lexend", sans-serif; cursor: pointer; }
-.hf-sp-btn:hover { border-color: #8A8D8F; }
-.hf-sp-btn.primary { border-color: #2155A4; background: #2155A4; color: #FFFFFF; }
+.hf-sp-btn:hover { border-color: #9AA0A6; }
+.hf-sp-btn.primary { border-color: #3F6FD8; background: #3F6FD8; color: #FFFFFF; }
 .hf-sp-btn:disabled { opacity: 0.5; cursor: default; }
 .hf-sp-editbtn { display: none; }
 .hf-sp.can-edit .hf-sp-editbtn { display: block; }

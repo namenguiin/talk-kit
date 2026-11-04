@@ -61,9 +61,9 @@
 ## 색과 로고
 
 - 색을 바꿨는데 화면이 그대로다. 엔진은 빌드할 때 frame.md `colors`를 읽는다. `./build.sh`를 다시 돌리고 열린 창을 새로 고친다.
-- `frame.md line 12: write a colour as  key: "#RRGGBB"`로 멈춘다. colors 블록의 그 줄 꼴이 틀렸다. 두 칸 들여 `primary: "#2155A4"`처럼 쓴다. 따옴표는 큰따옴표만 된다.
+- `frame.md line 12: write a colour as  key: "#RRGGBB"`로 멈춘다. colors 블록의 그 줄 꼴이 틀렸다. 두 칸 들여 `primary: "#334155"`처럼 쓴다. 따옴표는 큰따옴표만 된다.
 - `frame.md colors: missing tint-gold`처럼 키가 없다고 멈춘다. 그 줄을 지웠거나 블록 안에 빈 줄이 있다. 빈 줄 뒤의 줄은 블록으로 읽히지 않는다. 빈 줄을 지우고 빠진 키를 되살린다.
-- `theme.py: unknown colour key`로 멈춘다. `set`은 frame.md에 이미 있는 키만 받는다. 키 이름은 `build/py build/theme.py show`로 본다. 새 키는 frame.md에 줄을 손으로 더한다.
+- `theme.py: unknown colour key`로 멈춘다. `set`은 frame.md에 이미 있는 키만 받는다. 키 이름은 `build/py build/theme.py show`로 본다. 새 키는 frame.md에 줄을 손으로 더한다. 옛 이름 `tint-blue`, `tint-red`는 이제 `tint-primary`, `tint-accent`다.
 - 손으로 고친 콜아웃 바탕이 `set` 뒤에 바뀌었다. 바탕 키를 바꾸면 거기서 나오는 파생 키를 다시 계산해 덮는다. 손으로 고른 파생 값은 같은 호출에 같이 준다(`set teal=#7A5CFA tint-teal=#F0F0F0`).
 - `set`이 `warning: white text ... below 4.5:1`을 찍는다. 오프너의 흰 제목과 이름이 primary 바탕에서 잘 읽히지 않는다는 뜻이다. 더 진한 primary를 고른다. primary나 accent가 흰 바탕에서 3:1 미만이라는 경고면 그 색의 큰 숫자와 선이 흐려 보인다.
 - 로고가 보이지 않는다. 파일 이름이 `composition/assets/logo.svg`(또는 `.png`, `.webp`)인지 본다. 다른 이름은 찾지 않는다. 파일을 넣거나 바꾼 뒤에는 다시 빌드한다.
