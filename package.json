@@ -1,0 +1,16 @@
+{
+  "name": "talk-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Talk decks built by a coding agent: HyperFrames slideshows from a one-question-at-a-time interview, checked by a design harness",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@google/design.md": "0.4.0",
+    "hyperframes": "0.8.78",
+    "mathjax-full": "3.2.2",
+    "puppeteer-core": "25.14.0"
+  }
+}

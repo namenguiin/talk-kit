@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""talk: 발표 키트 명령줄. 키트 루트에서 연 에이전트가 부른다. 사람이 직접 써도 된다. 질문하지 않는다.
+
+  ./talk setup                         처음 한 번: node 도구 설치, Chrome·Pillow 준비, 점검
+  ./talk profile [--name ...]          발표자 정보 보기, 저장 (profile.json, 표지에 들어간다)
+  ./talk new <종류> <날짜> [행사]       새 발표 폴더 talks/<날짜>-<행사>/ (--title, --topic, --lang ko, --name)
+  ./talk build [발표]                  덱 빌드 (build.sh)
+  ./talk check [발표]                  디자인 검사 (HARNESS: PASS / FAIL)
+  ./talk show [발표]                   발표용 단독 HTML을 브라우저로 연다
+  ./talk edit [발표]                   리허설: 발표자 창에서 노트를 고치는 서버를 띄운다 (사람용, Ctrl+C로 끈다)
+  ./talk list                          발표 목록과 검사 상태
+  ./talk doctor [--full]               설치 점검 (--full: 예시 덱을 만들어 빌드와 검사까지)
+  ./talk update                        키트 업데이트 (git pull, npm ci)
+
+종류: lab-meeting(lab), conference(conf), seminar, class, journal-club(jc).
+[발표]는 폴더 경로나 폴더 이름 일부다. 생략하면 지금 폴더, 아니면 가장 최근에 고친 발표를 쓴다.
+profile 옵션: --name, --name-ko, --affiliation, --affiliation-ko, --lang en|ko, --notes-lang ko|en, --talks-dir
+"""
+from __future__ import annotations
+
+import datetime
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+KIT = os.path.dirname(os.path.realpath(__file__))
+TEMPLATE = os.path.join(KIT, "template")
+PROFILE = os.path.join(KIT, "profile.json")
+BRAND = os.path.join(KIT, "brand")
+NODE_MAJOR = 22
+TYPES = {
+    "lab-meeting": ("랩미팅", ["lab", "lm", "labmeeting", "랩미팅"]),
+    "conference": ("학회 구두 발표", ["conf", "학회", "talk", "oral"]),
+    "seminar": ("세미나·초청 강연", ["sem", "세미나", "invited", "colloquium"]),
+    "class": ("수업 발표", ["course", "수업", "lecture"]),
+    "journal-club": ("저널 클럽(논문 소개)", ["jc", "journal", "저널클럽"]),
+}
+PROFILE_KEYS = {"--name": "name", "--name-ko": "name_ko", "--affiliation": "affiliation",
+                "--affiliation-ko": "affiliation_ko", "--lang": "lang", "--notes-lang": "notes_lang",
+                "--talks-dir": "talks_dir"}
+# brand/<stem>.<ext> -> <talk>/composition/assets/<stem>.<ext>; the engine shows whichever file is there
+BRAND_ASSETS = (("logo", ("svg", "png", "webp")), ("mascot", ("png", "webp")), ("mascot-closing", ("png", "webp")))
+IGNORE = shutil.ignore_patterns("audit", "dist", "__pycache__", "node_modules", ".DS_Store", "notes.md.tmp",
+                                "index.html", ".backup-*")
+
+
+# ---------------------------------------------------------------- small helpers
+
+def say(*a):
+    print(*a, flush=True)
+
+
+def die(msg, code=1):
+    print(f"talk: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def run(cmd, cwd=None, quiet=False):
+    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=quiet)
+
+
+def load_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def parse(args, opts):
+    """(values for the --options in opts, set of other --flags, positional args)."""
+    vals, flags, pos = {k: None for k in opts}, set(), []
+    it = iter(args)
+    for a in it:
+        key, eq, val = a.partition("=")
+        if key in opts:
+            vals[key] = val if eq else next(it, "")
+        elif a.startswith("--"):
+            flags.add(a)
+        else:
+            pos.append(a)
+    return vals, flags, pos
+
+
+def rel(path):
+    """Path relative to the kit root when it is inside the kit (shorter for agents and people to read)."""
+    r = os.path.relpath(path, KIT)
+    return path if r.startswith("..") else r
+
+
+def profile():
+    return load_json(PROFILE, {}) or {}
+
+
+def talks_dir(p=None):
+    p = p or profile()
+    d = os.path.expanduser(p.get("talks_dir") or "talks")
+    return d if os.path.isabs(d) else os.path.join(KIT, d)
+
+
+def kit_version():
+    r = run(["git", "-C", KIT, "rev-parse", "--short", "HEAD"], quiet=True) if shutil.which("git") else None
+    return r.stdout.strip() if r and r.returncode == 0 else ""
+
+
+def find_chrome():
+    if os.environ.get("CHROME"):
+        return os.environ["CHROME"]
+    for c in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+              os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+              "/Applications/Chromium.app/Contents/MacOS/Chromium",
+              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"):
+        if os.access(c, os.X_OK):
+            return c
+    for c in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"):
+        if shutil.which(c):
+            return shutil.which(c)
+    for pat in ("~/.cache/hyperframes/chrome/chrome-headless-shell/*/chrome-headless-shell-*/chrome-headless-shell",
+                "~/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-*/chrome-headless-shell"):
+        hits = sorted(glob.glob(os.path.expanduser(pat)))
+        if hits:
+            return hits[-1]
+    return ""
+
+
+def open_in_browser(target):
+    if sys.platform == "darwin":
+        if run(["open", "-a", "Google Chrome", target], quiet=True).returncode != 0:
+            run(["open", target])
+    elif shutil.which("xdg-open"):
+        run(["xdg-open", target], quiet=True)
+    else:
+        say("브라우저를 열 명령(xdg-open)이 없다. 위 파일을 브라우저로 직접 연다.")
+
+
+def slug(s):
+    s = re.sub(r"[^A-Za-z0-9]+", "-", s.lower()).strip("-")
+    return s[:40].strip("-")
+
+
+def norm_type(t):
+    t = (t or "").strip().lower()
+    for key, (_, aliases) in TYPES.items():
+        if t == key or t in aliases:
+            return key
+    return ""
+
+
+def type_list():
+    return ", ".join(f"{k}({TYPES[k][1][0]})" for k in TYPES)
+
+
+# ---------------------------------------------------------------- talk folders
+
+def is_talk(d):
+    return os.path.isfile(os.path.join(d, "talk.json")) and os.path.isfile(os.path.join(d, "build", "deck.py"))
+
+
+def all_talks():
+    base = talks_dir()
+    if not os.path.isdir(base):
+        return []
+    out = [os.path.join(base, n) for n in os.listdir(base) if is_talk(os.path.join(base, n))]
+    return sorted(out, key=lambda d: os.path.getmtime(os.path.join(d, "talk.json")))
+
+
+def outline_approved(d):
+    """True when outline.md's approval line ("- 승인: YYYY-MM-DD") carries a date."""
+    try:
+        with open(os.path.join(d, "outline.md"), encoding="utf-8") as f:
+            return bool(re.search(r"^\s*-?\s*승인:\s*\d{4}-\d{2}-\d{2}", f.read(), re.M))
+    except OSError:
+        return False
+
+
+def resolve(arg):
+    if arg:
+        p = os.path.abspath(os.path.expanduser(arg))
+        if is_talk(p):
+            return p
+        hits = [d for d in all_talks() if arg.lower() in os.path.basename(d).lower()]
+        if not hits:
+            die(f'"{arg}"에 맞는 발표가 없다. ./talk list 로 이름을 본다.')
+        if len(hits) > 1:
+            say(f'"{arg}"에 맞는 발표가 {len(hits)}개라서 가장 최근 것을 쓴다: {os.path.basename(hits[-1])}')
+        return hits[-1]
+    here = os.getcwd()
+    while here != os.path.dirname(here):
+        if is_talk(here):
+            return here
+        here = os.path.dirname(here)
+    talks = all_talks()
+    if not talks:
+        die("발표가 없다. ./talk new 로 만든다.")
+    return talks[-1]
+
+
+# ---------------------------------------------------------------- checks and setup
+
+def node_major():
+    r = run(["node", "--version"], quiet=True) if shutil.which("node") else None
+    if not r or r.returncode != 0:
+        return 0
+    m = re.match(r"v(\d+)", r.stdout.strip())
+    return int(m.group(1)) if m else 0
+
+
+def pillow_python():
+    venv = os.path.join(KIT, ".venv", "bin", "python")
+    if os.access(venv, os.X_OK):
+        return venv
+    if run(["python3", "-c", "import PIL"], quiet=True).returncode == 0:
+        return "python3"
+    return ""
+
+
+def brand_files():
+    if not os.path.isdir(BRAND):
+        return []
+    return sorted(n for n in os.listdir(BRAND) if n != "README.md" and not n.startswith("."))
+
+
+def checks():
+    """[(name, ok, detail, required)] for what a talk needs."""
+    out = [("python3 ≥ 3.9", sys.version_info >= (3, 9), sys.version.split()[0], True)]
+    nm = node_major()
+    out.append((f"node ≥ {NODE_MAJOR}", nm >= NODE_MAJOR, f"v{nm}" if nm else "없음", True))
+    hf = os.access(os.path.join(KIT, "node_modules", ".bin", "hyperframes"), os.X_OK)
+    out.append(("node_modules (hyperframes, mathjax, puppeteer)", hf, "있음" if hf else "./talk setup 필요", True))
+    ch = find_chrome()
+    out.append(("Chrome 또는 Chromium", bool(ch), ch or "없음 (./talk setup이 검사용 headless Chrome을 받는다)", True))
+    py = pillow_python()
+    out.append(("Pillow (figs.tw 글자 폭, 시안 비교)", bool(py), py or "없음 (./talk setup이 .venv에 깐다)", False))
+    p = profile()
+    who = f"{p.get('name')}, {p.get('affiliation') or '소속 없음'}" if p.get("name") else ""
+    out.append(("profile.json (표지의 이름과 소속)", bool(who), who or "없음 (./talk profile --name ... --affiliation ...)", False))
+    agents = [a for a in ("claude", "codex") if shutil.which(a)]
+    out.append(("에이전트 CLI", bool(agents), ", ".join(agents) or "없음 (Claude Code 권장)", False))
+    bf = brand_files()
+    out.append(("brand/ (내 색, 로고, 마스코트)", True, ", ".join(bf) or "없음 (기본 색, 로고 없음)", False))
+    return out
+
+
+def print_checks(rows):
+    for name, ok, detail, required in rows:
+        mark = "✓" if ok else ("✗" if required else "·")
+        say(f"  {mark} {name}: {detail}")
+
+
+def cmd_setup(args):
+    say("== node 확인")
+    if node_major() < NODE_MAJOR:
+        die(f"node {NODE_MAJOR} 이상이 필요하다. macOS: brew install node, Linux: https://nodejs.org 의 LTS 안내.")
+    say("== npm 설치 (hyperframes, design.md, puppeteer-core, mathjax-full)")
+    lock = os.path.join(KIT, "package-lock.json")
+    r = run(["npm", "ci" if os.path.isfile(lock) else "install", "--no-audit", "--no-fund"], cwd=KIT)
+    if r.returncode != 0:
+        die("npm 설치가 실패했다. 위 메시지를 본다.")
+    if not find_chrome():
+        say("== Chrome이 없어서 hyperframes의 headless Chrome을 받는다 (검사용)")
+        run([os.path.join(KIT, "node_modules", ".bin", "hyperframes"), "browser", "ensure"], cwd=KIT)
+    if not pillow_python():
+        say("== Pillow가 없어서 키트 안 .venv에 깐다")
+        run(["python3", "-m", "venv", os.path.join(KIT, ".venv")])
+        run([os.path.join(KIT, ".venv", "bin", "python"), "-m", "pip", "install", "-q", "pillow"])
+    os.makedirs(talks_dir(), exist_ok=True)
+    say("\n== 점검")
+    rows = checks()
+    print_checks(rows)
+    if any(required and not ok for _, ok, _, required in rows):
+        die("✗ 표시를 먼저 해결한다.")
+    if not profile().get("name"):
+        say("\n발표자 정보가 없다. 에이전트가 이름과 소속을 물어 ./talk profile --name ... --affiliation ... 로 저장한다.")
+    say("\n준비됐다. 키트 폴더에서 에이전트(claude 등)를 열고 \"발표 만들자\"고 말한다.")
+
+
+def cmd_profile(args):
+    vals, flags, pos = parse(args, PROFILE_KEYS)
+    if pos or flags:
+        die(f"모르는 인자: {' '.join(pos + sorted(flags))} (쓸 수 있는 옵션: {', '.join(PROFILE_KEYS)})")
+    p = profile()
+    changes = {PROFILE_KEYS[k]: v.strip() for k, v in vals.items() if v is not None}
+    if not changes:
+        say(json.dumps(p, ensure_ascii=False, indent=2) if p else
+            "profile.json이 없다. ./talk profile --name \"Alex Kim\" --affiliation \"Department of Physics, "
+            "Example University\" 처럼 저장한다(한국어 표지용 --name-ko, --affiliation-ko).")
+        return
+    for k in ("lang", "notes_lang"):
+        if k in changes and changes[k] not in ("en", "ko"):
+            die(f"--{k.replace('_', '-')} 는 en 또는 ko")
+    p.update(changes)
+    p.setdefault("lang", "en")
+    p.setdefault("notes_lang", "ko")
+    p.setdefault("talks_dir", "talks")
+    if not p.get("name"):
+        die("--name(영문 이름)이 필요하다.")
+    save_json(PROFILE, p)
+    say(f"저장: {rel(PROFILE)}")
+    say(json.dumps(p, ensure_ascii=False, indent=2))
+
+
+def cmd_doctor(args):
+    rows = checks()
+    print_checks(rows)
+    bad = [name for name, ok, _, required in rows if required and not ok]
+    if bad:
+        say(f"\n필수 항목이 없다: {', '.join(bad)}. ./talk setup 을 돌린다.")
+    if "--full" not in args:
+        sys.exit(1 if bad else 0)
+    say("\n== 예시 덱 만들기 → 빌드 → 검사 (임시 폴더)")
+    tmp = tempfile.mkdtemp(prefix="talk-doctor-")
+    prof = profile() if profile().get("name") else {"name": "Doctor", "affiliation": "Example University"}
+    deck = scaffold(os.path.join(tmp, "doctor"), "lab-meeting", datetime.date.today().isoformat(), "", "", "",
+                    prof, "en", quiet=True)
+    ok = run(["bash", "check.sh"], cwd=deck).returncode == 0
+    say(f"\n예시 덱: {deck}\n결과: {'HARNESS: PASS' if ok else 'HARNESS: FAIL (위 로그)'}")
+    sys.exit(0 if ok else 1)
+
+
+# ---------------------------------------------------------------- new talk
+
+def apply_brand(folder):
+    """Copy brand/ logo and mascot files into the talk and set brand/colors.json in its frame.md."""
+    done = []
+    assets = os.path.join(folder, "composition", "assets")
+    os.makedirs(assets, exist_ok=True)
+    for stem, exts in BRAND_ASSETS:
+        src = next((os.path.join(BRAND, f"{stem}.{e}") for e in exts if os.path.isfile(os.path.join(BRAND, f"{stem}.{e}"))), "")
+        if not src:
+            continue
+        for e in exts:  # one file per stem, so the engine never picks a stale one
+            old = os.path.join(assets, f"{stem}.{e}")
+            if os.path.exists(old):
+                os.remove(old)
+        shutil.copy2(src, os.path.join(assets, os.path.basename(src)))
+        done.append(os.path.basename(src))
+    colors_path = os.path.join(BRAND, "colors.json")
+    if os.path.isfile(colors_path):
+        colors = load_json(colors_path)
+        if not isinstance(colors, dict) or not all(isinstance(v, str) for v in colors.values()):
+            die(f'{rel(colors_path)}는 {{"primary": "#0B6E4F", "accent": "#C8553D"}} 꼴의 JSON 객체여야 한다.')
+        if colors:
+            r = run([pillow_python() or "python3", "build/theme.py", "set", *[f"{k}={v}" for k, v in colors.items()]],
+                    cwd=folder, quiet=True)
+            out = (r.stdout + r.stderr).strip()
+            if r.returncode != 0:
+                die(f"brand/colors.json을 적용하지 못했다:\n{out}")
+            if out:
+                say(out)
+            done.append("colors.json")
+    return done
+
+
+def scaffold(folder, ttype, date, event, title, topic, prof, lang, quiet=False):
+    if os.path.exists(folder):
+        die(f"이미 있다: {folder}")
+    shutil.copytree(TEMPLATE, folder, ignore=IGNORE, symlinks=True)
+    nm = os.path.join(KIT, "node_modules")
+    if os.path.isdir(nm):
+        os.symlink(nm, os.path.join(folder, "node_modules"))
+    for f in ("build.sh", "check.sh", "edit.command", "build/py"):
+        os.chmod(os.path.join(folder, f), 0o755)
+    os.makedirs(os.path.join(folder, "sources"), exist_ok=True)
+    talk = load_json(os.path.join(TEMPLATE, "talk.json"))
+    if ttype == "lab-meeting" and not event:
+        event = "랩미팅" if lang == "ko" else "Lab meeting"
+    talk.update({"type": ttype, "date": date, "event": event, "title": title, "lang": lang,
+                 "notes_lang": prof.get("notes_lang", "ko")})
+    if topic:
+        talk["topic"] = topic
+    talk["presenter"] = {k: prof.get(k, "") for k in ("name", "name_ko", "affiliation", "affiliation_ko")}
+    talk["kit"] = {"path": KIT, "version": kit_version()}
+    save_json(os.path.join(folder, "talk.json"), talk)
+    with open(os.path.join(folder, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
+    readme = (readme.replace("{{FOLDER}}", os.path.basename(folder)).replace("{{TYPE}}", TYPES[ttype][0])
+              .replace("{{DATE}}", date).replace("{{EVENT}}", event or "-")
+              .replace("{{CREATED}}", datetime.date.today().isoformat()))
+    with open(os.path.join(folder, "README.md"), "w", encoding="utf-8") as f:
+        f.write(readme)
+    branded = apply_brand(folder)
+    r = run([pillow_python() or "python3", "build/deck.py"], cwd=folder, quiet=True)
+    if r.returncode != 0:
+        say((r.stdout + r.stderr)[-2000:])
+        die("첫 빌드가 실패했다. 위 메시지를 본다.")
+    if not quiet:
+        say(f"✓ 만들었다: {rel(folder)}" + (f"  (brand/: {', '.join(branded)})" if branded else ""))
+    return folder
+
+
+def cmd_new(args):
+    vals, flags, pos = parse(args, {"--title": 0, "--topic": 0, "--event": 0, "--lang": 0, "--name": 0, "--dir": 0})
+    unknown = flags - {"--no-claude"}  # --no-claude: old flag, talk new never starts an agent now
+    if unknown:
+        die(f"모르는 옵션: {' '.join(sorted(unknown))}")
+    prof = profile()
+    if not prof.get("name"):
+        die("발표자 정보가 없다. 발표자에게 영문 이름과 소속을 묻고 ./talk profile --name \"...\" --affiliation \"...\" "
+            "로 저장한 뒤 다시 부른다(한국어 표지면 --name-ko, --affiliation-ko도).", 2)
+    if not pos:
+        die(f"사용법: ./talk new <종류> <YYYY-MM-DD> [행사] [--title ...] [--lang ko]. 종류: {type_list()}", 2)
+    ttype = norm_type(pos[0])
+    if not ttype:
+        die(f"모르는 종류: {pos[0]}. 종류: {type_list()}", 2)
+    if len(pos) < 2:
+        die("발표 날짜를 YYYY-MM-DD로 준다. 예: ./talk new lab 2026-11-16", 2)
+    date = pos[1]
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        die(f"날짜는 YYYY-MM-DD로 쓴다: {date}", 2)
+    event = (vals["--event"] or " ".join(pos[2:])).strip()
+    lang = vals["--lang"] or prof.get("lang", "en")
+    if lang not in ("en", "ko"):
+        die("--lang 은 en 또는 ko", 2)
+    base = os.path.abspath(os.path.expanduser(vals["--dir"])) if vals["--dir"] else talks_dir(prof)
+    os.makedirs(base, exist_ok=True)
+    name = vals["--name"] or f"{date}-{slug(event) or ttype}"
+    folder = os.path.join(base, name)
+    k = 2
+    while os.path.exists(folder):
+        folder = os.path.join(base, f"{name}-{k}")
+        k += 1
+    scaffold(folder, ttype, date, event, vals["--title"] or "", vals["--topic"] or "", prof, lang)
+    say(f"  다음: 그릴링으로 brief.md와 outline.md를 채운다 (.claude/skills/talk-grill/SKILL.md).")
+    say(f"  자료(논문 PDF, 그림, 결과)는 {rel(os.path.join(folder, 'sources'))}/ 에 둔다.")
+    if ttype != "lab-meeting" and not event:
+        say("  행사 이름이 비었다. talk.json의 event에 적는다(표지에 나온다).")
+
+
+# ---------------------------------------------------------------- other commands
+
+def cmd_build(args):
+    deck = resolve(args[0] if args else "")
+    sys.exit(run(["bash", "build.sh"], cwd=deck).returncode)
+
+
+def cmd_check(args):
+    deck = resolve(args[0] if args else "")
+    sys.exit(run(["bash", "check.sh"], cwd=deck).returncode)
+
+
+def cmd_show(args):
+    deck = resolve(args[0] if args else "")
+    dist = sorted(glob.glob(os.path.join(deck, "dist", "*.html")), key=os.path.getmtime)
+    if not dist:
+        if run(["bash", "build.sh"], cwd=deck).returncode != 0:
+            die("빌드가 실패했다.")
+        dist = sorted(glob.glob(os.path.join(deck, "dist", "*.html")), key=os.path.getmtime)
+    say(dist[-1])
+    open_in_browser(dist[-1])
+
+
+def cmd_edit(args):
+    deck = resolve(args[0] if args else "")
+    os.chdir(deck)
+    os.execvp("bash", ["bash", "edit.command"])
+
+
+def cmd_list(args):
+    talks = all_talks()
+    if not talks:
+        say(f"발표가 없다 ({rel(talks_dir())}). ./talk new 로 만든다.")
+        return
+    for d in reversed(talks):
+        t = load_json(os.path.join(d, "talk.json"), {})
+        what = t.get("title") or t.get("topic") or t.get("event") or ""
+        audit = load_json(os.path.join(d, "audit", "audit.json"))
+        state = "검사 전"
+        if audit:
+            bad = sum(1 for r in audit.get("report", []) if r.get("issues"))
+            state = "audit ok" if not bad else f"audit FAIL {bad}장"
+        approved = "승인됨" if outline_approved(d) else "목차 미승인"
+        say(f"  {rel(d):45s} {t.get('type', ''):13s} {t.get('lang', ''):3s} {approved:7s} {state:14s} "
+            f"{what.replace(chr(10), ' ')[:40]}")
+
+
+def cmd_update(args):
+    if run(["git", "-C", KIT, "pull", "--ff-only"]).returncode != 0:
+        die("git pull 실패. 키트 폴더에서 고친 파일이 있는지 git status로 본다.")
+    run(["npm", "ci", "--no-audit", "--no-fund"], cwd=KIT)
+    say("키트를 새로 받았다. 이미 만든 발표 폴더는 그대로다(엔진과 규칙이 폴더마다 복사돼 있다).")
+
+
+COMMANDS = {"setup": cmd_setup, "profile": cmd_profile, "new": cmd_new, "build": cmd_build, "check": cmd_check,
+            "show": cmd_show, "edit": cmd_edit, "list": cmd_list, "doctor": cmd_doctor, "update": cmd_update}
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        say(__doc__)
+        return
+    fn = COMMANDS.get(argv[0])
+    if not fn:
+        die(f"모르는 명령: {argv[0]} (./talk help)")
+    fn(argv[1:])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

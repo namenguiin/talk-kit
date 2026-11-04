@@ -1,0 +1,22 @@
+{
+  "type": "lab-meeting",
+  "date": "2026-11-09",
+  "event": "Lab meeting",
+  "title": "",
+  "topic": "",
+  "length_min": null,
+  "lang": "en",
+  "notes_lang": "ko",
+  "presenter": {
+    "name": "",
+    "name_ko": "",
+    "affiliation": "",
+    "affiliation_ko": ""
+  },
+  "authors": [],
+  "mascot": true,
+  "kit": {
+    "path": "",
+    "version": ""
+  }
+}

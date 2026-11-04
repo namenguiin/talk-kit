@@ -1,0 +1,22 @@
+{
+  "type": "lab-meeting",
+  "date": "2026-11-09",
+  "event": "Lab meeting",
+  "title": "",
+  "topic": "Damping of a pendulum with a paper vane",
+  "length_min": 8,
+  "lang": "en",
+  "notes_lang": "ko",
+  "presenter": {
+    "name": "Alex Kim",
+    "name_ko": "",
+    "affiliation": "Department of Physics, Example University",
+    "affiliation_ko": ""
+  },
+  "authors": [],
+  "mascot": true,
+  "kit": {
+    "path": "",
+    "version": ""
+  }
+}

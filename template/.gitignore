@@ -1,0 +1,9 @@
+.DS_Store
+audit/
+dist/
+node_modules
+build/__pycache__/
+composition/index.html
+notes.md.tmp
+.backup-*/
+.drafts/

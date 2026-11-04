@@ -1,0 +1,9 @@
+node_modules/
+.venv/
+profile.json
+talks/
+brand/*
+!brand/README.md
+.DS_Store
+.claude/settings.local.json
+__pycache__/

@@ -1,0 +1,6 @@
+#!/bin/bash
+# 키트가 고른 python(Pillow가 있는 키트 .venv, 없으면 python3)으로 스크립트를 돌린다.
+# 사용법: build/py build/extract_figs.py   또는   build/py build/harness/draft-compare.py spec.json
+DECK="$(cd "$(dirname "$0")/.." && pwd)"
+. "$DECK/build/harness/env.sh"
+exec "$PY" "$@"
